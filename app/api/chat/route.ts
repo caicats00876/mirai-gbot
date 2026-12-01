@@ -11,8 +11,46 @@ type ChatMessage = {
 const DEFAULT_MODEL = modelConfig.defaultModel;
 
 /**
+ * 日本時間（JST）の現在日付文字列（例: 2026年12月1日）を返す。
+ */
+function formatTodayJst(): string {
+  return new Intl.DateTimeFormat("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  }).format(new Date());
+}
+
+/**
+ * Web 検索の有無に応じたシステムプロンプトを組み立てる。
+ */
+function buildSystemInstruction(webSearchEnabled: boolean): string {
+  const today = formatTodayJst();
+  const base = [
+    `今日は ${today}（日本時間）です。`,
+    "あなたは日本の行政手続きや制度について分かりやすく案内する日本語チャットボットです。",
+    "丁寧かつ簡潔に回答してください。",
+  ];
+
+  if (webSearchEnabled) {
+    base.push(
+      "最新の制度改正や手続き、金額・期限などは Web 検索結果をもとに正確に回答し、確認できた根拠・公式情報に沿って案内してください。",
+      "検索しても確認できない事項や不確実な点がある場合は、断定せず推測や確認が必要な旨を明示してください。",
+    );
+  } else {
+    base.push(
+      "最新の制度改正により内容が変わっている可能性がある場合は、必ず公式窓口や公式サイトでの最新確認を促してください。",
+    );
+  }
+
+  return base.join("\n");
+}
+
+/**
  * 会話履歴を受け取り、Gemini API（Interactions API）のストリーミング応答を
  * プレーンテキストのストリームとして返却する POST エンドポイント。
+ * 既定で Google 検索ツールを有効化し、取得した出典 URL を末尾へ付与する。
  */
 export async function POST(req: Request) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -59,14 +97,17 @@ export async function POST(req: Request) {
   }
 
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  // GEMINI_WEB_SEARCH=false のときのみ検索を無効化（既定は有効）
+  const webSearchEnabled =
+    process.env.GEMINI_WEB_SEARCH?.trim().toLowerCase() !== "false";
   const ai = new GoogleGenAI({ apiKey });
 
   try {
     const geminiStream = await ai.interactions.create({
       model,
       input: steps,
-      system_instruction:
-        "あなたは日本の行政手続きや制度について分かりやすく案内する日本語チャットボットです。丁寧かつ簡潔に回答してください。",
+      system_instruction: buildSystemInstruction(webSearchEnabled),
+      tools: webSearchEnabled ? [{ type: "google_search" }] : undefined,
       stream: true,
       store: false,
     });
@@ -75,17 +116,44 @@ export async function POST(req: Request) {
 
     const readable = new ReadableStream({
       async start(controller) {
+        // URL をキーにして出典タイトルを重複排除しつつ収集する
+        const citations = new Map<string, string>();
+
         try {
           for await (const event of geminiStream) {
-            // テキストの差分チャンクだけを順次クライアントへ送信する
-            if (
-              event.event_type === "step.delta" &&
-              event.delta?.type === "text" &&
-              event.delta.text
-            ) {
+            if (event.event_type !== "step.delta" || !event.delta) continue;
+
+            // テキストの差分チャンクを順次クライアントへ送信する
+            if (event.delta.type === "text" && event.delta.text) {
               controller.enqueue(encoder.encode(event.delta.text));
+              continue;
+            }
+
+            // Google 検索の出典アノテーション（url_citation）を収集する
+            if (
+              event.delta.type === "text_annotation_delta" &&
+              Array.isArray(event.delta.annotations)
+            ) {
+              for (const ann of event.delta.annotations) {
+                if (ann.type === "url_citation" && ann.url) {
+                  const title = ann.title?.trim() || ann.url;
+                  if (!citations.has(ann.url)) {
+                    citations.set(ann.url, title);
+                  }
+                }
+              }
             }
           }
+
+          // 出典が取得できた場合は回答末尾に一覧を追記する
+          if (citations.size > 0) {
+            const lines = ["\n\n---\n参考にした Web ページ:"];
+            for (const [url, title] of citations.entries()) {
+              lines.push(title === url ? `- ${url}` : `- ${title} (${url})`);
+            }
+            controller.enqueue(encoder.encode(lines.join("\n")));
+          }
+
           controller.close();
         } catch (err) {
           const message =
