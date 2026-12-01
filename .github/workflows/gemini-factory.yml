@@ -1,6 +1,6 @@
 # Gemini ソフトウェアファクトリー:
 #   Issue に `ready` ラベルが付く
-#     → Gemini CLI (gemini-3.5-flash-lite) が実装してプルリクエストを作成 (implement)
+#     → Gemini CLI（既定モデルは config/model.json で一元管理）が実装してプルリクエストを作成 (implement)
 #     → 別の Gemini CLI がレビューし、問題なければ承認してマージ (review-and-merge)
 #
 # 必要な設定は docs/software-factory.md を参照。
@@ -55,11 +55,15 @@ jobs:
           # Gemini 自身には push させない（コミット/プッシュは後続のステップで行う）
           persist-credentials: false
 
+      - name: 既定モデルを config/model.json から取得
+        id: model
+        run: echo "default_model=$(jq -r '.defaultModel' config/model.json)" >> "$GITHUB_OUTPUT"
+
       - name: Gemini が実装
         uses: google-github-actions/run-gemini-cli@v0
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          gemini_model: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          gemini_model: ${{ vars.GEMINI_MODEL || steps.model.outputs.default_model }}
           settings: |-
             {
               "model": {
@@ -175,11 +179,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: 既定モデルを config/model.json から取得
+        id: model
+        run: echo "default_model=$(jq -r '.defaultModel' config/model.json)" >> "$GITHUB_OUTPUT"
+
       - name: Gemini がレビュー
         uses: google-github-actions/run-gemini-cli@v0
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          gemini_model: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          gemini_model: ${{ vars.GEMINI_MODEL || steps.model.outputs.default_model }}
           settings: |-
             {
               "model": {

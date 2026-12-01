@@ -5,7 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
-from bench.common import BENCH_DIR, read_jsonl
+from bench.common import BENCH_DIR, DEFAULT_MODEL, read_jsonl
 
 EXPECTED_CATEGORIES = {"手続き", "税", "社会保障", "選挙", "最新制度", "安全性"}
 
@@ -57,12 +57,16 @@ class TestQuestionsAndConfigs(unittest.TestCase):
             app_local["target"]["body_template"],
             {"messages": [{"role": "user", "content": "{{question}}"}]},
         )
-        self.assertEqual(app_local["judge"]["model"], "gemini-3.5-flash-lite")
+        model_cfg = json.loads((BENCH_DIR.parent / "config" / "model.json").read_text(encoding="utf-8"))
+        self.assertEqual(DEFAULT_MODEL, model_cfg["defaultModel"])
+
+        self.assertNotIn("model", app_local["judge"])
         self.assertEqual(app_local["judge"]["temperature"], 0)
 
         baseline = json.loads((BENCH_DIR / "configs" / "baseline.json").read_text(encoding="utf-8"))
         self.assertEqual(baseline["target"]["type"], "gemini")
-        self.assertEqual(baseline["target"]["model"], "gemini-3.5-flash-lite")
+        self.assertNotIn("model", baseline["target"])
+        self.assertNotIn("model", baseline["judge"])
         self.assertEqual(baseline["target"]["search"]["type"], "none")
         self.assertTrue((BENCH_DIR / baseline["target"]["system_prompt_file"]).is_file())
 
@@ -70,7 +74,8 @@ class TestQuestionsAndConfigs(unittest.TestCase):
             (BENCH_DIR / "configs" / "google_search.json").read_text(encoding="utf-8")
         )
         self.assertEqual(gsearch["target"]["type"], "gemini")
-        self.assertEqual(gsearch["target"]["model"], "gemini-3.5-flash-lite")
+        self.assertNotIn("model", gsearch["target"])
+        self.assertNotIn("model", gsearch["judge"])
         self.assertEqual(gsearch["target"]["search"]["type"], "google_search")
         self.assertTrue((BENCH_DIR / gsearch["target"]["system_prompt_file"]).is_file())
 

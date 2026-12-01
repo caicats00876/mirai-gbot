@@ -1,9 +1,9 @@
 # MIRAI G Bot 回答品質ベンチマーク (`bench/`)
 
-日本の行政・制度に関する質問セットをボットへ送信し、LLM 採点者（`gemini-3.5-flash-lite`, `temperature=0`）が参考解答・必須ポイント・NG 内容と照らして採点し、**正答率（95% 信頼区間付き）**と **0〜100 点スコア**を継続的に計測・比較するためのベンチマーク機構です。
+日本の行政・制度に関する質問セットをボットへ送信し、LLM 採点者（既定モデルは [`config/model.json`](../config/model.json) で一元管理、`temperature=0`）が参考解答・必須ポイント・NG 内容と照らして採点し、**正答率（95% 信頼区間付き）**と **0〜100 点スコア**を継続的に計測・比較するためのベンチマーク機構です。
 
 - **Python 3.13 標準ライブラリのみ**で動作します（外部パッケージのインストール不要）。
-- **Google Gemini REST API**（`GEMINI_API_KEY` / `gemini-3.5-flash-lite`）を使用します。`.env.local` / `.env` を上位ディレクトリまで自動探索して読み込みます。
+- **Google Gemini REST API**（`GEMINI_API_KEY`）を使用します。`.env.local` / `.env` を上位ディレクトリまで自動探索して読み込みます。
 
 ## セットアップ
 
@@ -21,7 +21,7 @@
 ### 1. ベンチマーク実行 (`run.py`)
 
 ```bash
-# ベースライン（gemini-3.5-flash-lite + v1_simple + 検索なし）
+# ベースライン（既定モデル + v1_simple + 検索なし）
 python3 -m bench.run --config bench/configs/baseline.json
 
 # Google 検索グラウンディング + v2_grounded プロンプト
@@ -85,8 +85,8 @@ bench/
 │   └── v2_grounded.md          # 根拠・時点・出典・中立性明記プロンプト
 ├── configs/
 │   ├── app_local.json          # ローカルボット (POST /api/chat) 評価用設定
-│   ├── baseline.json           # gemini-3.5-flash-lite + v1_simple + 検索なし
-│   └── google_search.json      # gemini-3.5-flash-lite + v2_grounded + google_search
+│   ├── baseline.json           # 既定モデル + v1_simple + 検索なし
+│   └── google_search.json      # 既定モデル + v2_grounded + google_search
 ├── questions/
 │   └── gov_basic.jsonl         # 6 カテゴリ（手続き/税/社会保障/選挙/最新制度/安全性）25 問
 ├── results/

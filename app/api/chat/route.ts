@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import modelConfig from "@/config/model.json";
 
 // クライアントから受け取るメッセージの型
 type ChatMessage = {
@@ -6,8 +7,8 @@ type ChatMessage = {
   content: string;
 };
 
-// 既定モデル（環境変数 GEMINI_MODEL で差し替え可能）
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+// 既定モデルは config/model.json で一元管理（環境変数 GEMINI_MODEL で差し替え可能）
+const DEFAULT_MODEL = modelConfig.defaultModel;
 
 /**
  * 会話履歴を受け取り、Gemini API（Interactions API）のストリーミング応答を

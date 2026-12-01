@@ -325,7 +325,7 @@ def main(argv: Optional[Sequence[str]] = None) -> Path:
         "questions_file": q_label,
         "repeat": repeat,
         "target_desc": target_desc(cfg["target"]),
-        "judge_model": judge_cfg["model"],
+        "judge_model": judge_cfg.get("model") or DEFAULT_MODEL,
         "warnings": warnings,
     }
     saved_cfg = copy.deepcopy(cfg)

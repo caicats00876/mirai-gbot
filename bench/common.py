@@ -13,7 +13,20 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 BENCH_DIR = Path(__file__).resolve().parent
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
+REPO_ROOT = BENCH_DIR.parent
+MODEL_CONFIG_PATH = REPO_ROOT / "config" / "model.json"
+
+
+def _load_default_model() -> str:
+    """リポジトリ共通の config/model.json から既定モデル名を読み込む。"""
+    data = json.loads(MODEL_CONFIG_PATH.read_text(encoding="utf-8"))
+    model = str(data.get("defaultModel", "")).strip()
+    if not model:
+        raise ValueError(f"{MODEL_CONFIG_PATH} に defaultModel が設定されていません")
+    return model
+
+
+DEFAULT_MODEL = _load_default_model()
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 # gemini-4-neon の料金単価（USD / 100万トークン、output には thinking tokens を含む）
