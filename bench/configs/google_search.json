@@ -1,10 +1,9 @@
 {
   "name": "google_search",
-  "description": "gemini-4-neon + 根拠明記プロンプト + Google 検索グラウンディング",
+  "description": "既定モデル (config/model.json) + 根拠明記プロンプト + Google 検索グラウンディング",
   "questions": "questions/gov_basic.jsonl",
   "target": {
     "type": "gemini",
-    "model": "gemini-4-neon",
     "system_prompt_file": "prompts/v2_grounded.md",
     "search": {
       "type": "google_search"
@@ -12,7 +11,6 @@
     "max_tokens": 8192
   },
   "judge": {
-    "model": "gemini-4-neon",
     "temperature": 0,
     "max_tokens": 8192
   }

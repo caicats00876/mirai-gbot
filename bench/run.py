@@ -262,7 +262,7 @@ def main(argv: Optional[Sequence[str]] = None) -> Path:
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="config の値を上書き（例: --set target.model=gemini-4-neon --set target.search.type=google_search）",
+        help="config の値を上書き（例: --set target.model=gemini-3.5-flash-lite --set target.search.type=google_search）",
     )
     ap.add_argument("--limit", type=int, help="先頭 N 問のみ実行（動作確認用）")
     ap.add_argument("--ids", help="カンマ区切りの質問 ID のみ実行")
@@ -325,7 +325,7 @@ def main(argv: Optional[Sequence[str]] = None) -> Path:
         "questions_file": q_label,
         "repeat": repeat,
         "target_desc": target_desc(cfg["target"]),
-        "judge_model": judge_cfg["model"],
+        "judge_model": judge_cfg.get("model") or DEFAULT_MODEL,
         "warnings": warnings,
     }
     saved_cfg = copy.deepcopy(cfg)
