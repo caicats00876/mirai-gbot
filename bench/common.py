@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 BENCH_DIR = Path(__file__).resolve().parent
-DEFAULT_MODEL = "gemini-4-neon"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 # gemini-4-neon の料金単価（USD / 100万トークン、output には thinking tokens を含む）

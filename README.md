@@ -1,6 +1,6 @@
 # mirai-gbot（Gemini API 版）
 
-Next.js（App Router）+ Google Gemini API（`gemini-4-neon`）で構築する行政相談チャットボットです。
+Next.js（App Router）+ Google Gemini API（`gemini-3.5-flash-lite`）で構築する行政相談チャットボットです。
 
 ## セットアップ（ローカル開発）
 

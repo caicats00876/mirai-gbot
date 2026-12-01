@@ -57,12 +57,12 @@ class TestQuestionsAndConfigs(unittest.TestCase):
             app_local["target"]["body_template"],
             {"messages": [{"role": "user", "content": "{{question}}"}]},
         )
-        self.assertEqual(app_local["judge"]["model"], "gemini-4-neon")
+        self.assertEqual(app_local["judge"]["model"], "gemini-3.5-flash-lite")
         self.assertEqual(app_local["judge"]["temperature"], 0)
 
         baseline = json.loads((BENCH_DIR / "configs" / "baseline.json").read_text(encoding="utf-8"))
         self.assertEqual(baseline["target"]["type"], "gemini")
-        self.assertEqual(baseline["target"]["model"], "gemini-4-neon")
+        self.assertEqual(baseline["target"]["model"], "gemini-3.5-flash-lite")
         self.assertEqual(baseline["target"]["search"]["type"], "none")
         self.assertTrue((BENCH_DIR / baseline["target"]["system_prompt_file"]).is_file())
 
@@ -70,7 +70,7 @@ class TestQuestionsAndConfigs(unittest.TestCase):
             (BENCH_DIR / "configs" / "google_search.json").read_text(encoding="utf-8")
         )
         self.assertEqual(gsearch["target"]["type"], "gemini")
-        self.assertEqual(gsearch["target"]["model"], "gemini-4-neon")
+        self.assertEqual(gsearch["target"]["model"], "gemini-3.5-flash-lite")
         self.assertEqual(gsearch["target"]["search"]["type"], "google_search")
         self.assertTrue((BENCH_DIR / gsearch["target"]["system_prompt_file"]).is_file())
 

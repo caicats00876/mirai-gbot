@@ -1,6 +1,6 @@
 # Gemini Software Factory
 
-Issue に `ready` ラベルを付けるだけで、Gemini CLI（既定モデル: `gemini-4-neon`）が実装 → PR 作成 → 自動レビュー → 承認 → マージまで行います。
+Issue に `ready` ラベルを付けるだけで、Gemini CLI（既定モデル: `gemini-3.5-flash-lite`）が実装 → PR 作成 → 自動レビュー → 承認 → マージまで行います。
 
 ワークフロー: [`.github/workflows/gemini-factory.yml`](../.github/workflows/gemini-factory.yml)
 
@@ -29,7 +29,7 @@ Issue に `ready` ラベル
      - 権限: Contents / Pull requests / Issues を Read and write
      - これが無いと `GITHUB_TOKEN` で PR を作ることになり、(a) PR で CI ワークフローが起動しない、(b) 作成者と承認者が同じ bot になり承認できない、という制限が出ます。
 2. **Variables（任意）** (Settings → Secrets and variables → Actions → Variables)
-   - `GEMINI_MODEL`: 使用する Gemini モデル名（未設定時は `gemini-4-neon`）
+   - `GEMINI_MODEL`: 使用する Gemini モデル名（未設定時は `gemini-3.5-flash-lite`）
 3. **Actions の設定** (Settings → Actions → General)
    - Workflow permissions:「Allow GitHub Actions to create and approve pull requests」を ON
 4. **（任意）auto-merge**: Settings → General →「Allow auto-merge」を ON にし、ブランチ保護で必須 CI を設定すると、CI が通ってからマージされます。

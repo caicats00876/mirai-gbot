@@ -7,7 +7,7 @@ type ChatMessage = {
 };
 
 // 既定モデル（環境変数 GEMINI_MODEL で差し替え可能）
-const DEFAULT_MODEL = "gemini-4-neon";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 /**
  * 会話履歴を受け取り、Gemini API（Interactions API）のストリーミング応答を

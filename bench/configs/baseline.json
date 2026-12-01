@@ -1,10 +1,10 @@
 {
   "name": "baseline",
-  "description": "gemini-4-neon + 基本プロンプト (検索なし)",
+  "description": "gemini-3.5-flash-lite + 基本プロンプト (検索なし)",
   "questions": "questions/gov_basic.jsonl",
   "target": {
     "type": "gemini",
-    "model": "gemini-4-neon",
+    "model": "gemini-3.5-flash-lite",
     "system_prompt_file": "prompts/v1_simple.md",
     "search": {
       "type": "none"
@@ -12,7 +12,7 @@
     "max_tokens": 8192
   },
   "judge": {
-    "model": "gemini-4-neon",
+    "model": "gemini-3.5-flash-lite",
     "temperature": 0,
     "max_tokens": 8192
   }
