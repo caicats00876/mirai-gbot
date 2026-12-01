@@ -1,0 +1,25 @@
+# 環境変数（ローカルのシークレット）
+.env.local
+.env*.local
+
+# 依存パッケージ・ビルド成果物
+/node_modules
+/.next/
+/out/
+/build
+
+# OS・エディタ
+.DS_Store
+*.pem
+
+# デバッグログ
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Vercel
+.vercel
