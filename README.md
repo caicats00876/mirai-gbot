@@ -27,8 +27,13 @@ npm run dev
 ## Vercel へのデプロイ
 
 1. Vercel の **Import Git Repository** からこのリポジトリを選択
-2. **Environment Variables** に `GEMINI_API_KEY` を設定（任意で `GEMINI_MODEL` も設定可能）
+2. **Environment Variables** に `GEMINI_API_KEY` を設定（任意で `GEMINI_MODEL` や `GEMINI_WEB_SEARCH=false` も設定可能）
 3. **Deploy** を実行
+
+## Web 検索（Google 検索グラウンディング）
+
+- `/api/chat` では既定で Gemini の `google_search` ツールを有効化しており、最新の行政手続きや制度を検索して回答末尾に「参考にした Web ページ」を追記します。
+- 検索を無効にしたい場合は環境変数 `GEMINI_WEB_SEARCH=false` を設定してください。
 
 ## ソフトウェアファクトリー
 
