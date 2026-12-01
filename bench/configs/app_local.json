@@ -1,0 +1,27 @@
+{
+  "name": "app_local",
+  "description": "ローカル起動中の Next.js チャットボット (POST /api/chat) を直接評価する設定",
+  "questions": "questions/gov_basic.jsonl",
+  "target": {
+    "type": "http",
+    "url": "http://localhost:3000/api/chat",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body_template": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "{{question}}"
+        }
+      ]
+    },
+    "response_format": "text",
+    "timeout": 180
+  },
+  "judge": {
+    "model": "gemini-4-neon",
+    "temperature": 0,
+    "max_tokens": 8192
+  }
+}
