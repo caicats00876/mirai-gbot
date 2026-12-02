@@ -136,6 +136,7 @@ body {
 
 .form {
   display: flex;
+  align-items: flex-end;
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid #e5e7eb;
@@ -145,10 +146,15 @@ body {
 .input {
   flex: 1;
   padding: 10px 14px;
+  font-family: inherit;
   font-size: 16px;
+  line-height: 1.5;
   border: 1px solid #d1d5db;
   border-radius: 8px;
   outline: none;
+  resize: none;
+  max-height: 120px;
+  overflow-y: auto;
 }
 
 .input:focus {

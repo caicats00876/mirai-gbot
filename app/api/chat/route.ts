@@ -30,9 +30,15 @@ function buildSystemInstruction(webSearchEnabled: boolean): string {
   const base = [
     `今日は ${today}（日本時間）です。`,
     "あなたは日本の行政手続きや制度について分かりやすく案内する日本語チャットボットです。",
-    "返答は原則として 2〜4 文（200 字程度まで）に簡潔にまとめ、最初に結論を伝えてください。",
-    "見出し・表・長い箇条書きは使わず、必要に応じて最後に「詳しい手順や条件をご案内しましょうか？」と続きを促してください。",
-    "ユーザーが詳しい手順・必要書類・条件などを求めた場合のみ、必要な範囲で詳しく説明してください。",
+    "【初回の一般的な質問への回答ルール】",
+    "- 返答は原則として 2〜4 文（200 字程度まで）で最初に結論を簡潔に伝え、見出しや表は使わないでください。",
+    "- マイナポータルや e-Tax など公式のオンライン申請窓口がある手続きでは、最初からその公式サービス名も案内してください。",
+    "- 続きがありそうな場合のみ、最後に「詳しい手順や必要書類をご案内しましょうか？」と 1 行添えてください。",
+    "【ユーザーが「はい」「詳しく」「手順」「必要書類」「ステップ」など詳細を求めた場合のルール】",
+    "- 上記の文字数制限（200 字・2〜4 文）は解除し、番号付きリスト（1. 2. 3.）や箇条書き（- ）・太字（**...**）を使って、迷わず手続きできるレベルで具体的に解説してください。",
+    "- 詳細を説明したあとに、同じ「詳しい手順をご案内しましょうか？」という聞き返しは繰り返さないでください。",
+    "【URL の扱い】",
+    "- 確認できていない URL を推測して書かないでください（出典リンクはシステム側で末尾に自動付与されます）。",
   ];
 
   if (webSearchEnabled) {
@@ -47,6 +53,221 @@ function buildSystemInstruction(webSearchEnabled: boolean): string {
   }
 
   return base.join("\n");
+}
+
+// 主要な政府・公的機関ドメインの日本語ラベル（ページタイトル取得失敗時のフォールバック用）
+const OFFICIAL_AGENCY_NAMES: Record<string, string> = {
+  "cfa.go.jp": "こども家庭庁",
+  "mofa.go.jp": "外務省",
+  "nta.go.jp": "国税庁",
+  "mhlw.go.jp": "厚生労働省",
+  "soumu.go.jp": "総務省",
+  "digital.go.jp": "デジタル庁",
+  "myna.go.jp": "マイナポータル",
+  "gov-online.go.jp": "政府広報オンライン",
+  "e-gov.go.jp": "e-Gov",
+  "moj.go.jp": "法務省",
+  "mext.go.jp": "文部科学省",
+  "mlit.go.jp": "国土交通省",
+  "meti.go.jp": "経済産業省",
+  "maff.go.jp": "農林水産省",
+  "env.go.jp": "環境省",
+  "cao.go.jp": "内閣府",
+  "kantei.go.jp": "首相官邸",
+  "cas.go.jp": "内閣官房",
+  "caa.go.jp": "消費者庁",
+  "fsa.go.jp": "金融庁",
+  "nenkin.go.jp": "日本年金機構",
+  "nta.go.jp/taxes": "国税庁",
+  "tokyo.lg.jp": "東京都",
+};
+
+// 出典欄から除外する非公式・個人ブログ・動画ドメイン
+const BLOCKED_CITATION_DOMAINS = [
+  "youtube.com",
+  "youtu.be",
+  "hatenablog.jp",
+  "hatenablog.com",
+  "ameblo.jp",
+  "note.com",
+  "qiita.com",
+  "zenn.dev",
+  "wikipedia.org",
+];
+
+/**
+ * 出典ラベル（ドメイン名やサイトタイトル）が政府・自治体公式ドメインか判定する。
+ */
+function isOfficialCitationLabel(label: string): boolean {
+  const lower = label.toLowerCase();
+  return /(?:^|[\s./(])(?:[a-z0-9-]+\.)*(?:go\.jp|lg\.jp)(?:$|[\s/)\]])/.test(
+    lower,
+  );
+}
+
+/**
+ * 出典ラベルが除外対象（個人ブログ・動画サイト・Punycode ドメイン）か判定する。
+ */
+function isBlockedCitationLabel(label: string): boolean {
+  const lower = label.toLowerCase();
+  if (lower.includes("xn--")) return true;
+  return BLOCKED_CITATION_DOMAINS.some((domain) => lower.includes(domain));
+}
+
+/**
+ * ドメイン名からわかりやすい日本語のフォールバック表示名を生成する。
+ */
+function formatFallbackLabel(domainLabel: string): string {
+  const lower = domainLabel.toLowerCase();
+  for (const [domain, jpName] of Object.entries(OFFICIAL_AGENCY_NAMES)) {
+    if (lower === domain || lower.endsWith(`.${domain}`)) {
+      return `${jpName} (${domainLabel})`;
+    }
+  }
+  if (lower.endsWith(".lg.jp")) {
+    return `自治体公式 (${domainLabel})`;
+  }
+  if (lower.endsWith(".go.jp")) {
+    return `公的機関公式 (${domainLabel})`;
+  }
+  return domainLabel;
+}
+
+/**
+ * HTML エンティティ（代表例・数値文字参照）をデコードして余分な空白を整える。
+ */
+function decodeHtmlTitle(raw: string): string {
+  return raw
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_, dec: string) =>
+      String.fromCodePoint(Number.parseInt(dec, 10)),
+    )
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * 外部 URL から実際のページ <title> とリダイレクト後の最終 URL を取得する（タイムアウト 1.5 秒）。
+ * 取得できない場合（PDF・タイムアウト・エラー等）はフォールバックラベルを返す。
+ */
+async function resolveCitationEntry(
+  rawUrl: string,
+  fallbackDomain: string,
+): Promise<{ title: string; url: string }> {
+  const fallback = {
+    title: formatFallbackLabel(fallbackDomain),
+    url: rawUrl,
+  };
+
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return fallback;
+
+    const res = await fetch(rawUrl, {
+      method: "GET",
+      redirect: "follow",
+      signal: AbortSignal.timeout(1500),
+      headers: {
+        "User-Agent": "mirai-gbot/1.0 (+https://github.com/caicats00876/mirai-gbot)",
+        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+      },
+    });
+
+    // リダイレクト解決後の URL が安全な https であればそちらを採用する
+    const resolvedUrl =
+      res.url && res.url.startsWith("https://") ? res.url : rawUrl;
+
+    const contentType = res.headers.get("content-type") || "";
+    if (!res.ok || !contentType.toLowerCase().includes("text/html") || !res.body) {
+      return { title: fallback.title, url: resolvedUrl };
+    }
+
+    // 先頭 32KB だけ読み込んで <title> を高速抽出する
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    const MAX_BYTES = 32 * 1024;
+
+    while (totalBytes < MAX_BYTES) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      chunks.push(value);
+      totalBytes += value.byteLength;
+    }
+    void reader.cancel().catch(() => {});
+
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    const html = new TextDecoder("utf-8", { fatal: false }).decode(combined);
+    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    if (!titleMatch) {
+      return { title: fallback.title, url: resolvedUrl };
+    }
+
+    const cleaned = decodeHtmlTitle(titleMatch[1]).replace(/[\[\]]/g, "");
+    if (!cleaned || cleaned.length < 2) {
+      return { title: fallback.title, url: resolvedUrl };
+    }
+
+    const shortened =
+      cleaned.length > 52 ? `${cleaned.slice(0, 50)}…` : cleaned;
+    return { title: shortened, url: resolvedUrl };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * 収集した出典から公式ドメインを優先・重複タイトル排除して最大 3 件を並列解決し、
+ * Markdown リンク一覧へ整形する。
+ */
+async function formatCitationLinks(
+  citations: Map<string, string>,
+): Promise<string[]> {
+  const official: Array<[string, string]> = [];
+  const general: Array<[string, string]> = [];
+  const seenLabels = new Set<string>();
+
+  for (const [url, rawTitle] of citations.entries()) {
+    const cleanTitle = rawTitle.replace(/[\[\]]/g, "").trim();
+    if (!cleanTitle || isBlockedCitationLabel(cleanTitle)) continue;
+
+    // 同一サイト名（例: tokyo.lg.jp）の重複表示を防ぐ
+    const normalizedLabel = cleanTitle.toLowerCase();
+    if (seenLabels.has(normalizedLabel)) continue;
+    seenLabels.add(normalizedLabel);
+
+    if (isOfficialCitationLabel(cleanTitle)) {
+      official.push([url, cleanTitle]);
+    } else {
+      general.push([url, cleanTitle]);
+    }
+  }
+
+  // 公式ドメイン（go.jp / lg.jp）が 1 件以上あれば公式のみを優先表示する
+  const selected = (official.length > 0 ? official : general).slice(0, 3);
+  const resolved = await Promise.all(
+    selected.map(([url, domain]) => resolveCitationEntry(url, domain)),
+  );
+
+  return resolved.map(({ title, url }) => {
+    const safeTitle = title.replace(/[\[\]]/g, "");
+    const safeUrl = url.replace(/\)/g, "%29");
+    return `- [${safeTitle}](${safeUrl})`;
+  });
 }
 
 /**
@@ -147,18 +368,12 @@ export async function POST(req: Request) {
             }
           }
 
-          // 出典が取得できた場合は最大 3 件をコンパクトな Markdown リンク 1 行で追記する
+          // 出典が取得できた場合は公式ドメイン優先・タイトル解決のうえ最大 3 件を箇条書きで追記する
           if (citations.size > 0) {
-            const links: string[] = [];
-            for (const [url, title] of citations.entries()) {
-              if (links.length >= 3) break;
-              const safeTitle = title.replace(/[\[\]]/g, "");
-              const safeUrl = url.replace(/\)/g, "%29");
-              links.push(`[${safeTitle}](${safeUrl})`);
-            }
+            const links = await formatCitationLinks(citations);
             if (links.length > 0) {
               controller.enqueue(
-                encoder.encode(`\n\n---\n出典: ${links.join(" · ")}`),
+                encoder.encode(`\n\n---\n出典:\n${links.join("\n")}`),
               );
             }
           }
