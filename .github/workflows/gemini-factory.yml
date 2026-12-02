@@ -99,8 +99,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          # run-gemini-cli が作業ディレクトリに生成した .gemini/settings.json はコミット対象外にする
-          rm -rf .gemini/settings.json
+          # run-gemini-cli が作業ディレクトリに生成した一時ファイル・ログをコミット対象外にする
+          rm -rf .gemini gemini-artifacts
 
           if [ ! -f PR_BODY.md ]; then
             printf '%s\n\n%s\n' "$ISSUE_TITLE" "Gemini による自動実装です。" > PR_BODY.md

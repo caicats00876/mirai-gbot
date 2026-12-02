@@ -23,3 +23,7 @@ next-env.d.ts
 
 # Vercel
 .vercel
+
+# Gemini CLI / Software Factory 実行時の一時ファイル
+.gemini/
+gemini-artifacts/
