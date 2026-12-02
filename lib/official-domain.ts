@@ -146,3 +146,28 @@ export function isOfficialCitationLabel(
   );
   return pattern.test(label.toLowerCase());
 }
+
+// 画像拡張子のリスト
+const IMAGE_EXTENSIONS = [
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".svg",
+  ".bmp",
+  ".ico",
+  ".avif",
+] as const;
+
+/**
+ * URL のパス末尾が画像拡張子（.png, .jpg 等、クエリパラメータ付きも考慮）であるか判定する。
+ */
+export function isImageUrl(rawUrl: string): boolean {
+  const parsed = parseSafeHttpsUrl(rawUrl);
+  if (!parsed) return false;
+
+  const pathname = parsed.pathname.toLowerCase();
+  return IMAGE_EXTENSIONS.some((ext) => pathname.endsWith(ext));
+}
+
