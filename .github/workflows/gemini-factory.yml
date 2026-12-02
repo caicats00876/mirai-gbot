@@ -42,7 +42,6 @@ jobs:
       # GITHUB_TOKEN で作った PR は他のワークフロー(CI)を起動せず、
       # 同じ github-actions[bot] では自分の PR を承認できないため。
       GH_TOKEN: ${{ secrets.FACTORY_GH_TOKEN || github.token }}
-      GEMINI_CLI_TRUST_WORKSPACE: 'true'
     steps:
       - name: ラベル準備 & 着手コメント
         run: |
