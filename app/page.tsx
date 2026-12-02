@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Markdown } from "./Markdown";
 
 type Message = {
   role: "user" | "assistant";
@@ -8,20 +9,57 @@ type Message = {
 };
 
 /**
- * 最小構成のチャット画面（ストリーミング表示対応）
+ * チャット画面（ストリーミング表示・Markdown 描画・快適入力 UX 対応）
  */
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  // 初回表示時に自動で入力欄へフォーカスを当てる
+  useEffect(() => {
+    textareaRef.current?.focus();
+  }, []);
+
+  // 入力量に応じてテキストエリアの高さを自動調整（最大 120px、超過時のみスクロール表示）
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const nextHeight = Math.min(el.scrollHeight, 120);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 120 ? "auto" : "hidden";
+  }, [input]);
+
+  // 画面の別箇所をクリックしたあとでも、文字キーを打ち始めたら自動で入力欄へフォーカスを戻す
+  useEffect(() => {
+    function handleGlobalKeyDown(e: globalThis.KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.length !== 1 && e.key !== "Process") return;
+
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        (active instanceof HTMLElement && active.isContentEditable)
+      ) {
+        return;
+      }
+
+      textareaRef.current?.focus();
+    }
+
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, []);
+
+  async function submitMessage() {
     const text = input.trim();
     if (!text || loading) return;
 
@@ -29,6 +67,8 @@ export default function Home() {
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
     setLoading(true);
+    // 送信直後もカーソルを入力欄に維持する
+    textareaRef.current?.focus();
 
     try {
       const res = await fetch("/api/chat", {
@@ -62,6 +102,19 @@ export default function Home() {
     }
   }
 
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    void submitMessage();
+  }
+
+  // Enter で送信、Shift+Enter で改行。日本語 IME 変換確定時の Enter は送信しない。
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    void submitMessage();
+  }
+
   return (
     <main className="container">
       <header className="header">mirai-gbot</header>
@@ -72,27 +125,39 @@ export default function Home() {
         )}
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
-            {m.content || (loading && m.role === "assistant" ? "…" : "")}
+            {m.role === "assistant" ? (
+              m.content ? (
+                <Markdown text={m.content} />
+              ) : loading ? (
+                "…"
+              ) : (
+                ""
+              )
+            ) : (
+              m.content
+            )}
           </div>
         ))}
         <div ref={bottomRef} />
       </div>
 
       <form className="form" onSubmit={handleSubmit}>
-        <input
+        <textarea
+          ref={textareaRef}
           className="input"
-          type="text"
+          rows={1}
+          autoFocus
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="メッセージを入力..."
-          disabled={loading}
+          onKeyDown={handleKeyDown}
+          placeholder="メッセージを入力...（Enter で送信 / Shift+Enter で改行）"
         />
         <button
           className="button"
           type="submit"
           disabled={loading || !input.trim()}
         >
-          送信
+          {loading ? "生成中…" : "送信"}
         </button>
       </form>
     </main>
