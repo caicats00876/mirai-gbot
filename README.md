@@ -2,6 +2,17 @@
 
 Next.js（App Router）+ Google Gemini API（既定モデルは [`config/model.json`](./config/model.json) で一元管理）で構築する行政相談チャットボットです。
 
+## プロジェクトの背景・趣旨
+
+本リポジトリは、安野貴博さんによるライブコーディング配信と公式リポジトリの開発プロセスを参考に、AI 駆動開発（バイブコーディング）および自動実装ワークフロー（ソフトウェアファクトリー）を独自環境で再現・検証するプロジェクトです。
+
+- **参考配信**: [【緊急実験】安野がバイブコーディングでチャットボットをつくってみる(2026年11月27日20:00頃開始予定) #安野貴博](https://www.youtube.com/watch?v=hT2pg7H5IFA)
+- **参考リポジトリ**: [team-mirai/mirai-gbot](https://github.com/team-mirai/mirai-gbot)
+- **本リポジトリの趣旨**:
+  - 上記の配信および PR の流れに沿って、行政相談チャットボットをステップバイステップで再構築・検証しています。
+  - LLM・エージェント基盤を本家の OpenRouter / Claude Code 構成から **Google Gemini API（`@google/genai` SDK + Google 検索グラウンディング）** および **Google 公式 Gemini CLI（`google-github-actions/run-gemini-cli`）** へ置き換えて実装しています。
+  - 回答品質ベンチマーク、官公庁・自治体（`.go.jp` / `.lg.jp`）限定検索、デジタル庁デザインシステム（DADS）の適用などを段階的に取り入れています。
+
 ## セットアップ（ローカル開発）
 
 1. 依存パッケージをインストール
@@ -40,3 +51,9 @@ npm run dev
 ## ソフトウェアファクトリー
 
 Issue に `ready` ラベルを付けて自動実装・自動レビューを行うワークフローの詳細は [`docs/software-factory.md`](./docs/software-factory.md) を参照してください。
+
+## ライセンス・クレジット
+
+- 本リポジトリは **GNU Affero General Public License v3.0 or later（`AGPL-3.0-or-later`）** の下で公開されています。詳細は [`LICENSE`](./LICENSE) を参照してください。
+- 本プロジェクトは [team-mirai/mirai-gbot](https://github.com/team-mirai/mirai-gbot)（`AGPL-3.0-or-later`）を参考および一部ベース（ソフトウェアファクトリーのワークフロー・ドキュメント等）として、Google Gemini API 仕様で再構築・改変したものです。
+- UI デザイントークンにはデジタル庁公式の `@digital-go-jp/design-tokens`（MIT ライセンス）を使用しています。
