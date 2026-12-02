@@ -195,19 +195,35 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
-    // 箇条書きリスト（- / * / +）
+    // 箇条書きリスト（- / * / +）。インデント継続行も同じ項目内にまとめる
     if (/^\s*[-*+]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*[-*+]\s+/, ""));
-        i++;
+      const items: string[][] = [];
+      while (i < lines.length) {
+        if (/^\s*[-*+]\s+/.test(lines[i])) {
+          items.push([lines[i].replace(/^\s*[-*+]\s+/, "")]);
+          i++;
+        } else if (
+          items.length > 0 &&
+          /^\s{2,}\S/.test(lines[i]) &&
+          !/^\s*\d+\.\s+/.test(lines[i])
+        ) {
+          items[items.length - 1].push(lines[i].trim());
+          i++;
+        } else {
+          break;
+        }
       }
       const k = `b-${blockKey++}`;
       blocks.push(
         <ul key={k} className="md-list">
-          {items.map((item, idx) => (
+          {items.map((itemLines, idx) => (
             <li key={`${k}-li-${idx}`}>
-              {renderInline(item, `${k}-li-${idx}`)}
+              {itemLines.map((l, lIdx) => (
+                <React.Fragment key={`${k}-li-${idx}-${lIdx}`}>
+                  {lIdx > 0 && <br />}
+                  {renderInline(l, `${k}-li-${idx}-${lIdx}`)}
+                </React.Fragment>
+              ))}
             </li>
           ))}
         </ul>,
@@ -215,19 +231,48 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
-    // 番号付きリスト（1. ）
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*\d+\.\s+/, ""));
-        i++;
+    // 番号付きリスト（1. ）。インデント継続行や項目間の空行で連番が途切れないようにする
+    const olStartMatch = line.match(/^\s*(\d+)\.\s+/);
+    if (olStartMatch) {
+      const startNum = Number.parseInt(olStartMatch[1], 10);
+      const items: string[][] = [];
+      while (i < lines.length) {
+        if (/^\s*\d+\.\s+/.test(lines[i])) {
+          items.push([lines[i].replace(/^\s*\d+\.\s+/, "")]);
+          i++;
+        } else if (
+          items.length > 0 &&
+          /^\s{2,}\S/.test(lines[i]) &&
+          !/^\s*[-*+]\s+/.test(lines[i])
+        ) {
+          items[items.length - 1].push(lines[i].trim());
+          i++;
+        } else if (
+          lines[i].trim() === "" &&
+          i + 1 < lines.length &&
+          /^\s*\d+\.\s+/.test(lines[i + 1])
+        ) {
+          // 次の番号項目との間の空行は同一リストとして継続する
+          i++;
+        } else {
+          break;
+        }
       }
       const k = `b-${blockKey++}`;
       blocks.push(
-        <ol key={k} className="md-list md-olist">
-          {items.map((item, idx) => (
+        <ol
+          key={k}
+          start={startNum > 1 ? startNum : undefined}
+          className="md-list md-olist"
+        >
+          {items.map((itemLines, idx) => (
             <li key={`${k}-li-${idx}`}>
-              {renderInline(item, `${k}-li-${idx}`)}
+              {itemLines.map((l, lIdx) => (
+                <React.Fragment key={`${k}-li-${idx}-${lIdx}`}>
+                  {lIdx > 0 && <br />}
+                  {renderInline(l, `${k}-li-${idx}-${lIdx}`)}
+                </React.Fragment>
+              ))}
             </li>
           ))}
         </ol>,

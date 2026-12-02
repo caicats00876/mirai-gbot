@@ -43,6 +43,7 @@ function buildSystemInstruction(webSearchEnabled: boolean): string {
 
   if (webSearchEnabled) {
     base.push(
+      "Web 検索を行う際は、可能な限り日本の政府機関・自治体の公式サイト（go.jp / lg.jp）を優先して検索・参照してください。",
       "最新の制度改正や手続き、金額・期限などは Web 検索結果をもとに正確に回答し、確認できた根拠・公式情報に沿って案内してください。",
       "検索しても確認できない事項や不確実な点がある場合は、断定せず推測や確認が必要な旨を明示してください。",
     );

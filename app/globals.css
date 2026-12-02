@@ -154,7 +154,7 @@ body {
   outline: none;
   resize: none;
   max-height: 120px;
-  overflow-y: auto;
+  overflow-y: hidden;
 }
 
 .input:focus {

@@ -27,12 +27,14 @@ export default function Home() {
     textareaRef.current?.focus();
   }, []);
 
-  // 入力量に応じてテキストエリアの高さを自動調整（最大 120px）
+  // 入力量に応じてテキストエリアの高さを自動調整（最大 120px、超過時のみスクロール表示）
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    const nextHeight = Math.min(el.scrollHeight, 120);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 120 ? "auto" : "hidden";
   }, [input]);
 
   // 画面の別箇所をクリックしたあとでも、文字キーを打ち始めたら自動で入力欄へフォーカスを戻す
