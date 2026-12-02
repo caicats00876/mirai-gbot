@@ -4,6 +4,7 @@ import {
   isAllowedOfficialUrl,
   isBlockedCitationLabel,
   isBlockedHost,
+  isImageUrl,
   isOfficialCitationLabel,
   isOfficialSearchOnly,
   parseAllowedDomains,
@@ -83,6 +84,7 @@ function buildSystemInstruction(
     "【URL の扱い】",
     "- 確認できていない URL を推測して書かないでください。",
     "- インターネットで相談できる窓口や公式ポータルサイト、申請ページ等について案内する場合は、Web 検索で確認できた正確な URL を用いて、回答の本文内（窓口名やサービス名などの関連する箇所）に Markdown 形式のリンク（[サイト名](URL)）として積極的に埋め込んでください。",
+    "- 回答本文中にリンクを記載する際は、案内ページ（Web ページや公式 PDF）の URL のみを記載し、画像ファイル（.png, .jpg, .jpeg, .gif, .webp, .svg 等）の URL をリンクにしないでください。",
   ];
 
   if (webSearchEnabled) {
@@ -281,6 +283,8 @@ async function resolveCitationEntry(
   officialOnly: boolean,
   allowedDomains: readonly string[],
 ): Promise<{ title: string; url: string } | null> {
+  if (isImageUrl(rawUrl)) return null;
+
   const parsedRaw = parseSafeHttpsUrl(rawUrl);
   if (!parsedRaw) return null;
 
@@ -298,6 +302,11 @@ async function resolveCitationEntry(
 
     // リダイレクト解決後の最終 URL を厳密検証する（HTTP ダウングレードや非公式遷移を拒否）
     const resolvedUrl = res.url || rawUrl;
+    if (isImageUrl(resolvedUrl)) {
+      void res.body?.cancel().catch(() => {});
+      return null;
+    }
+
     const parsedResolved = parseSafeHttpsUrl(resolvedUrl);
     if (!parsedResolved) {
       void res.body?.cancel().catch(() => {});
@@ -319,8 +328,15 @@ async function resolveCitationEntry(
       parsedResolved.hostname,
     );
 
-    const contentType = res.headers.get("content-type") || "";
-    if (!res.ok || !contentType.toLowerCase().includes("text/html") || !res.body) {
+    const contentType = (res.headers.get("content-type") || "")
+      .toLowerCase()
+      .trim();
+    if (contentType.startsWith("image/")) {
+      void res.body?.cancel().catch(() => {});
+      return null;
+    }
+
+    if (!res.ok || !contentType.includes("text/html") || !res.body) {
       void res.body?.cancel().catch(() => {});
       return { title: fallbackTitle, url: resolvedUrl };
     }
@@ -401,6 +417,7 @@ async function formatCitationLinks(
     const cleanTitle = rawTitle.replace(/[\[\]]/g, "").trim();
     if (!cleanTitle || isBlockedCitationLabel(cleanTitle)) continue;
     if (!parseSafeHttpsUrl(url)) continue;
+    if (isImageUrl(url)) continue;
 
     // 元 URL が直接の公式 URL またはラベルが公式ドメイン表記の候補を優先的に解決する
     if (
