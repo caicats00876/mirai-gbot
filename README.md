@@ -48,6 +48,18 @@ npm run dev
 - 許可ドメインを変更したい場合は環境変数 `SEARCH_ALLOWED_DOMAINS`（カンマ区切り、既定値 `go.jp,lg.jp`）を設定してください。
 - 公式ドメイン限定を解除したい場合は `SEARCH_OFFICIAL_ONLY=false`、Web 検索自体を無効にしたい場合は `GEMINI_WEB_SEARCH=false` を設定してください。
 
+## 不正利用・コスト対策
+
+公開環境での不正利用や API コスト暴走を防ぐため、`/api/chat` およびアプリ全体で以下の多層防御を実装しています。
+
+- **入力・リクエスト制限**: 同一オリジン検証（`Sec-Fetch-Site` / `Origin`）、`Content-Type: application/json` 検証、ボディサイズ上限（64KB）、1 発言文字数上限（`MAX_INPUT_CHARS`、既定 `2000`）、履歴件数上限（`MAX_HISTORY_MESSAGES`、既定 `20`）、総文字数上限（`MAX_HISTORY_CHARS`、既定 `12000`）、出力トークン上限（`max_output_tokens: 4000`）、クライアント切断時の生成キャンセル。
+- **IP 単位レートリミット**: `RATE_LIMIT_PER_MINUTE`（既定 `10`）・`RATE_LIMIT_PER_DAY`（既定 `100`）で上限を超えたリクエストに `429` と `Retry-After` ヘッダーを返します（いずれも `0` で無効化可）。
+- **セキュリティヘッダー・UI 保護**: `Content-Security-Policy`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Strict-Transport-Security` 等の付与、Markdown リンクの `http:` / `https:` 限定、個人情報入力の注意表示。
+
+> **運用上の注意**
+> - 本アプリのレートリミットはプロセス内のインメモリ実装です。Vercel 等のサーバーレス環境ではインスタンスごとにカウントが独立し、再起動やスケールアウト時にリセットされます。
+> - 本番公開時は、**Google Cloud / Google AI Studio 側でのクォータ上限・予算アラート設定**、および **Vercel Firewall（WAF / レート制限ルール）** の併用を強く推奨します。
+
 ## ソフトウェアファクトリー
 
 Issue に `ready` ラベルを付けて自動実装・自動レビューを行うワークフローの詳細は [`docs/software-factory.md`](./docs/software-factory.md) を参照してください。

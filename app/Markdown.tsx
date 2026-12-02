@@ -2,13 +2,15 @@
 
 import React from "react";
 
+// インライン記法の再帰解析の最大深さ（ネスト過剰による負荷・スタック枯渇を防止）
+export const MAX_INLINE_DEPTH = 3;
+
 /**
- * 許可するリンクスキーム（http / https / mailto）かを検証する。
- * javascript: などの危険な URL を拒否するための安全チェック。
+ * 許可するリンクスキーム（http / https のみ）かを検証する。
+ * javascript: や mailto: などの想定外スキームを拒否するための安全チェック。
  */
-function isSafeUrl(raw: string): boolean {
+export function isSafeUrl(raw: string): boolean {
   const trimmed = raw.trim();
-  if (/^mailto:/i.test(trimmed)) return true;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === "http:" || parsed.protocol === "https:";
@@ -34,8 +36,16 @@ function shortenUrlLabel(raw: string): string {
 /**
  * インライン記法（コード・Markdown リンク・裸の URL・太字・斜体）を
  * innerHTML を使わず React ノード配列へ変換する。
+ * 再帰深さ上限（MAX_INLINE_DEPTH）を超えた場合はプレーンテキストとして返す。
  */
-function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+export function renderInline(
+  text: string,
+  keyPrefix: string,
+  depth: number = 0,
+): React.ReactNode[] {
+  if (depth >= MAX_INLINE_DEPTH) {
+    return [text];
+  }
   const nodes: React.ReactNode[] = [];
   // マッチ優先順: 1. インラインコード, 2. [text](url), 3. 裸の http(s) URL, 4. **太字**, 5. *斜体*
   const pattern =
@@ -101,11 +111,15 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
     } else if (match[5] !== undefined) {
       // 太字
       nodes.push(
-        <strong key={key}>{renderInline(match[5], `${key}-b`)}</strong>,
+        <strong key={key}>
+          {renderInline(match[5], `${key}-b`, depth + 1)}
+        </strong>,
       );
     } else if (match[6] !== undefined) {
       // 斜体
-      nodes.push(<em key={key}>{renderInline(match[6], `${key}-i`)}</em>);
+      nodes.push(
+        <em key={key}>{renderInline(match[6], `${key}-i`, depth + 1)}</em>,
+      );
     }
 
     lastIndex = pattern.lastIndex;
