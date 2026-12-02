@@ -315,6 +315,74 @@ body {
   cursor: not-allowed;
 }
 
+/* 音声入力マイクボタン */
+.mic-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: var(--font-size-14);
+  font-weight: var(--font-weight-500, 500);
+  line-height: var(--line-height-150);
+  color: var(--color-neutral-solid-gray-900);
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-solid-gray-600);
+  border-radius: var(--border-radius-8);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mic-button:hover:not(:disabled) {
+  background: var(--color-neutral-solid-gray-100);
+  border-color: var(--color-neutral-solid-gray-900);
+}
+
+.mic-button.recording {
+  background: var(--color-primitive-red-50);
+  color: var(--color-semantic-error-2);
+  border-color: var(--color-semantic-error-1);
+  animation: pulse-recording 1.5s infinite;
+}
+
+@keyframes pulse-recording {
+  0% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(220, 38, 38, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+}
+
+.mic-button:disabled {
+  background: var(--color-neutral-solid-gray-100);
+  color: var(--color-neutral-solid-gray-400);
+  border-color: var(--color-neutral-solid-gray-200);
+  cursor: not-allowed;
+}
+
+.speech-status {
+  padding: 8px 24px;
+  font-size: var(--font-size-14);
+  color: var(--color-primitive-blue-1000);
+  background: var(--color-primitive-blue-50);
+  border-top: 1px solid var(--color-primitive-blue-200);
+}
+
+.speech-error {
+  padding: 8px 24px;
+  font-size: var(--font-size-14);
+  color: var(--color-semantic-error-2);
+  background: var(--color-primitive-red-50);
+  border-top: 1px solid var(--color-semantic-error-1);
+}
+
 /* 個人情報入力に関する注意書き（DADS トークン準拠） */
 .privacy-notice {
   margin: 0;

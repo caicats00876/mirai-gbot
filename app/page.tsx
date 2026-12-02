@@ -21,9 +21,13 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<any>(null);
+  const baseInputRef = useRef<string>("");
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -32,6 +36,15 @@ export default function Home() {
   // 初回表示時に自動で入力欄へフォーカスを当てる
   useEffect(() => {
     textareaRef.current?.focus();
+  }, []);
+
+  // アンマウント時に音声認識中であれば停止する
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+    };
   }, []);
 
   // 入力量に応じてテキストエリアの高さを自動調整（最大 120px、超過時のみスクロール表示）
@@ -72,10 +85,107 @@ export default function Home() {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
     setMessages([]);
     setLoading(false);
     setInput("");
+    setIsRecording(false);
+    setSpeechError(null);
     textareaRef.current?.focus();
+  }
+
+  // 音声入力の開始・停止を切り替える
+  function handleToggleRecord() {
+    setSpeechError(null);
+
+    if (isRecording) {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+      setIsRecording(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: any;
+      webkitSpeechRecognition?: any;
+    };
+    const SpeechRecognitionAPI =
+      win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!SpeechRecognitionAPI) {
+      setSpeechError(
+        "お使いのブラウザは音声入力（Web Speech API）に対応していません。Chrome や Safari などの対応ブラウザをご利用ください。",
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionAPI();
+      recognition.lang = "ja-JP";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      baseInputRef.current = input;
+
+      recognition.onstart = () => {
+        setIsRecording(true);
+        setSpeechError(null);
+      };
+
+      recognition.onresult = (event: any) => {
+        let transcript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+
+        const base = baseInputRef.current;
+        const separator =
+          base && !base.endsWith(" ") && !base.endsWith("　") ? " " : "";
+        const combined = base ? base + separator + transcript : transcript;
+
+        if (combined.length <= MAX_INPUT_CHARS) {
+          setInput(combined);
+        } else {
+          setInput(combined.slice(0, MAX_INPUT_CHARS));
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        let errorMsg = "音声認識でエラーが発生しました。";
+        if (event.error === "not-allowed") {
+          errorMsg =
+            "マイクのアクセス権限が拒否されました。ブラウザの設定やアドレスバーからマイクの許可を行ってください。";
+        } else if (event.error === "audio-capture") {
+          errorMsg = "マイクが見つからないか、利用できません。接続をご確認ください。";
+        } else if (event.error === "no-speech") {
+          errorMsg = "音声が検出されませんでした。もう一度お話しください。";
+        } else if (event.error === "network") {
+          errorMsg = "ネットワークエラーが発生しました。接続をご確認ください。";
+        } else if (event.error === "aborted") {
+          setIsRecording(false);
+          return;
+        }
+        setSpeechError(errorMsg);
+        setIsRecording(false);
+      };
+
+      recognition.onend = () => {
+        setIsRecording(false);
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setSpeechError(
+        "音声認識の初期化に失敗しました。お使いの環境をご確認ください。",
+      );
+      setIsRecording(false);
+    }
   }
 
   async function submitMessage(overrideText?: string) {
@@ -274,6 +384,17 @@ export default function Home() {
         <div ref={bottomRef} />
       </main>
 
+      {speechError && (
+        <div className="speech-error" role="alert">
+          {speechError}
+        </div>
+      )}
+      {isRecording && !speechError && (
+        <div className="speech-status" aria-live="polite">
+          🎙️ 音声認識中...（マイクに向かってお話しください。もう一度ボタンを押すと停止します）
+        </div>
+      )}
+
       <form className="form" onSubmit={handleSubmit}>
         <label htmlFor="chat-input" className="sr-only">
           質問を入力してください
@@ -290,6 +411,27 @@ export default function Home() {
           onKeyDown={handleKeyDown}
           placeholder="質問を入力...（Enter で送信 / Shift+Enter で改行）"
         />
+        <button
+          type="button"
+          className={`mic-button ${isRecording ? "recording" : ""}`}
+          onClick={handleToggleRecord}
+          aria-label={isRecording ? "音声入力を停止" : "音声入力を開始"}
+          aria-pressed={isRecording}
+          disabled={loading}
+          title={isRecording ? "音声入力を停止" : "音声入力を開始"}
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.39-.9.88 0 2.76-2.24 5-5 5s-5-2.24-5-5c0-.49-.41-.88-.9-.88s-.9.39-.9.88c0 3.19 2.45 5.82 5.5 6.28V20h-2.11c-.49 0-.9.39-.9.88 0 .49.41.88.9.88h6.22c.49 0 .9-.39.9-.88 0-.49-.41-.88-.9-.88H13.4v-1.84c3.05-.46 5.5-3.09 5.5-6.28 0-.49-.41-.88-.9-.88z" />
+          </svg>
+          <span>{isRecording ? "録音中" : "音声入力"}</span>
+        </button>
         <button
           className="button"
           type="submit"
