@@ -23,6 +23,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -65,9 +66,27 @@ export default function Home() {
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
   }, []);
 
+  // 会話履歴をリセットし、進行中のストリーミングを中断して初期状態に戻す
+  function handleReset() {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setMessages([]);
+    setLoading(false);
+    setInput("");
+    textareaRef.current?.focus();
+  }
+
   async function submitMessage(overrideText?: string) {
     const text = (overrideText !== undefined ? overrideText : input).trim();
     if (!text || loading) return;
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     const nextHistory: Message[] = [
       ...messages,
@@ -90,6 +109,7 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: apiMessages }),
+        signal: controller.signal,
       });
 
       if (!res.ok || !res.body) {
@@ -126,6 +146,9 @@ export default function Home() {
         setMessages([...nextHistory, { role: "assistant", content: reply }]);
       }
     } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
       const msg =
         err instanceof Error && err.message
           ? err.message
@@ -135,7 +158,10 @@ export default function Home() {
         { role: "assistant", content: msg, isError: true },
       ]);
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -155,8 +181,18 @@ export default function Home() {
   return (
     <div className="container">
       <header className="header">
-        <h1 className="header-title">mirai-gbot</h1>
-        <p className="header-subtitle">行政手続き・公的制度の相談ボット</p>
+        <div>
+          <h1 className="header-title">mirai-gbot</h1>
+          <p className="header-subtitle">行政手続き・公的制度の相談ボット</p>
+        </div>
+        <button
+          type="button"
+          className="reset-button"
+          onClick={handleReset}
+          disabled={messages.length === 0}
+        >
+          新しい相談
+        </button>
       </header>
 
       <main
