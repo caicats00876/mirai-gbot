@@ -65,8 +65,8 @@ export default function Home() {
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
   }, []);
 
-  async function submitMessage() {
-    const text = input.trim();
+  async function submitMessage(overrideText?: string) {
+    const text = (overrideText !== undefined ? overrideText : input).trim();
     if (!text || loading) return;
 
     const nextHistory: Message[] = [
@@ -166,9 +166,49 @@ export default function Home() {
         aria-busy={loading}
       >
         {messages.length === 0 && (
-          <p className="empty">
-            日本の行政手続きや公的制度について聞いてください。
-          </p>
+          <div className="welcome-container">
+            <h2 className="welcome-title">行政手続き・公的制度の相談ボットへようこそ</h2>
+            <p className="welcome-text">
+              このボットでは、国・自治体の行政手続き、税金・確定申告、社会保障・給付金、子育て・医療・引っ越し手続きなど、公的制度や行政サービスに関するご質問にお答えします。以下の質問例をクリックするか、下の入力欄からご質問を入力してください。
+            </p>
+            <div className="example-section">
+              <p className="example-label">質問例（クリックして送信）:</p>
+              <div className="example-buttons">
+                <button
+                  type="button"
+                  className="example-button"
+                  disabled={loading}
+                  onClick={() => void submitMessage("確定申告の期限と必要書類を教えて")}
+                >
+                  確定申告の期限と必要書類を教えて
+                </button>
+                <button
+                  type="button"
+                  className="example-button"
+                  disabled={loading}
+                  onClick={() => void submitMessage("引っ越し時に役所で必要な手続きは？")}
+                >
+                  引っ越し時に役所で必要な手続きは？
+                </button>
+                <button
+                  type="button"
+                  className="example-button"
+                  disabled={loading}
+                  onClick={() => void submitMessage("児童手当の申請方法と対象条件は？")}
+                >
+                  児童手当の申請方法と対象条件は？
+                </button>
+                <button
+                  type="button"
+                  className="example-button"
+                  disabled={loading}
+                  onClick={() => void submitMessage("マイナンバーカードの更新手続きは？")}
+                >
+                  マイナンバーカードの更新手続きは？
+                </button>
+              </div>
+            </div>
+          </div>
         )}
         {messages.map((m, i) => (
           <div key={i} className={`message-group ${m.role}`}>
