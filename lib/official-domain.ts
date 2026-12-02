@@ -58,7 +58,7 @@ export function parseAllowedDomains(raw?: string): string[] {
 
 /**
  * 安全な HTTPS URL としてパース可能か検証し、問題なければ URL オブジェクトを返す。
- * HTTP スキーム、認証情報付き URL、非標準ポート、Punycode（xn--）、連続ドットを拒否する。
+ * HTTP スキーム、認証情報付き URL、非標準ポート、Punycode（xn--）、先頭ドット・連続ドットを拒否する。
  */
 export function parseSafeHttpsUrl(rawUrl: string): URL | null {
   try {
@@ -67,8 +67,18 @@ export function parseSafeHttpsUrl(rawUrl: string): URL | null {
     if (parsed.username || parsed.password) return null;
     if (parsed.port !== "") return null;
 
-    const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
-    if (!host || host.includes("xn--") || host.includes("..")) {
+    const rawHost = parsed.hostname.toLowerCase();
+    if (
+      !rawHost ||
+      rawHost.startsWith(".") ||
+      rawHost.includes("..") ||
+      rawHost.includes("xn--")
+    ) {
+      return null;
+    }
+
+    const host = rawHost.replace(/\.$/, "");
+    if (!host || host.startsWith(".") || host.endsWith(".")) {
       return null;
     }
 
@@ -81,7 +91,7 @@ export function parseSafeHttpsUrl(rawUrl: string): URL | null {
 /**
  * URL が厳密に許可された公式ドメイン（既定: .go.jp / .lg.jp および完全一致）配下の
  * 安全な HTTPS URL であるか判定する。
- * `go.jp.evil.com` や `notgo.jp`、`http://` などの偽装・非暗号化 URL はすべて拒否する。
+ * `go.jp.evil.com` や `notgo.jp`、`https://.go.jp`、`http://` などの偽装・不正・非暗号化 URL はすべて拒否する。
  */
 export function isAllowedOfficialUrl(
   rawUrl: string,
@@ -91,6 +101,8 @@ export function isAllowedOfficialUrl(
   if (!parsed) return false;
 
   const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (!DOMAIN_PATTERN.test(host)) return false;
+
   return allowedDomains.some(
     (domain) => host === domain || host.endsWith(`.${domain}`),
   );
