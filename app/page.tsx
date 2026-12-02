@@ -6,10 +6,12 @@ import { Markdown } from "./Markdown";
 type Message = {
   role: "user" | "assistant";
   content: string;
+  isError?: boolean;
 };
 
 /**
- * チャット画面（ストリーミング表示・Markdown 描画・快適入力 UX 対応）
+ * デジタル庁デザインシステム（DADS）準拠のチャット画面
+ * ストリーミング表示・Markdown 描画・快適入力 UX・アクセシビリティ対応
  */
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -63,8 +65,16 @@ export default function Home() {
     const text = input.trim();
     if (!text || loading) return;
 
-    const history: Message[] = [...messages, { role: "user", content: text }];
-    setMessages([...history, { role: "assistant", content: "" }]);
+    const nextHistory: Message[] = [
+      ...messages,
+      { role: "user", content: text },
+    ];
+    // エラー応答は次回 API へ送る会話履歴から除外する
+    const apiMessages = nextHistory
+      .filter((m) => !m.isError)
+      .map(({ role, content }) => ({ role, content }));
+
+    setMessages([...nextHistory, { role: "assistant", content: "" }]);
     setInput("");
     setLoading(true);
     // 送信直後もカーソルを入力欄に維持する
@@ -74,7 +84,7 @@ export default function Home() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ messages: apiMessages }),
       });
 
       if (!res.ok || !res.body) {
@@ -89,14 +99,17 @@ export default function Home() {
         const { done, value } = await reader.read();
         if (done) break;
         reply += decoder.decode(value, { stream: true });
-        setMessages([...history, { role: "assistant", content: reply }]);
+        setMessages([...nextHistory, { role: "assistant", content: reply }]);
       }
     } catch (err) {
       const msg =
         err instanceof Error && err.message
           ? err.message
-          : "エラーが発生しました。";
-      setMessages([...history, { role: "assistant", content: `[${msg}]` }]);
+          : "エラーが発生しました。時間をおいて再度お試しください。";
+      setMessages([
+        ...nextHistory,
+        { role: "assistant", content: msg, isError: true },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -116,35 +129,57 @@ export default function Home() {
   }
 
   return (
-    <main className="container">
-      <header className="header">mirai-gbot</header>
+    <div className="container">
+      <header className="header">
+        <h1 className="header-title">mirai-gbot</h1>
+        <p className="header-subtitle">行政手続き・公的制度の相談ボット</p>
+      </header>
 
-      <div className="messages">
+      <main
+        className="messages"
+        aria-label="チャット履歴"
+        aria-live="polite"
+        aria-busy={loading}
+      >
         {messages.length === 0 && (
           <p className="empty">
             日本の行政手続きや公的制度について聞いてください。
           </p>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={`bubble ${m.role}`}>
-            {m.role === "assistant" ? (
-              m.content ? (
-                <Markdown text={m.content} />
-              ) : loading ? (
-                "…"
+          <div key={i} className={`message-group ${m.role}`}>
+            <span className="speaker">
+              {m.role === "user" ? "あなた" : "mirai-gbot"}
+            </span>
+            <div
+              className={`bubble ${m.isError ? "error" : m.role}`}
+              role={m.isError ? "alert" : undefined}
+            >
+              {m.isError ? (
+                m.content
+              ) : m.role === "assistant" ? (
+                m.content ? (
+                  <Markdown text={m.content} />
+                ) : loading ? (
+                  "回答を作成しています…"
+                ) : (
+                  ""
+                )
               ) : (
-                ""
-              )
-            ) : (
-              m.content
-            )}
+                m.content
+              )}
+            </div>
           </div>
         ))}
         <div ref={bottomRef} />
-      </div>
+      </main>
 
       <form className="form" onSubmit={handleSubmit}>
+        <label htmlFor="chat-input" className="sr-only">
+          質問を入力してください
+        </label>
         <textarea
+          id="chat-input"
           ref={textareaRef}
           className="input"
           rows={1}
@@ -152,7 +187,7 @@ export default function Home() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="メッセージを入力...（Enter で送信 / Shift+Enter で改行）"
+          placeholder="質問を入力...（Enter で送信 / Shift+Enter で改行）"
         />
         <button
           className="button"
@@ -162,6 +197,6 @@ export default function Home() {
           {loading ? "生成中…" : "送信"}
         </button>
       </form>
-    </main>
+    </div>
   );
 }
