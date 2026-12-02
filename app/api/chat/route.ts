@@ -30,7 +30,9 @@ function buildSystemInstruction(webSearchEnabled: boolean): string {
   const base = [
     `今日は ${today}（日本時間）です。`,
     "あなたは日本の行政手続きや制度について分かりやすく案内する日本語チャットボットです。",
-    "丁寧かつ簡潔に回答してください。",
+    "返答は原則として 2〜4 文（200 字程度まで）に簡潔にまとめ、最初に結論を伝えてください。",
+    "見出し・表・長い箇条書きは使わず、必要に応じて最後に「詳しい手順や条件をご案内しましょうか？」と続きを促してください。",
+    "ユーザーが詳しい手順・必要書類・条件などを求めた場合のみ、必要な範囲で詳しく説明してください。",
   ];
 
   if (webSearchEnabled) {
@@ -145,13 +147,20 @@ export async function POST(req: Request) {
             }
           }
 
-          // 出典が取得できた場合は回答末尾に一覧を追記する
+          // 出典が取得できた場合は最大 3 件をコンパクトな Markdown リンク 1 行で追記する
           if (citations.size > 0) {
-            const lines = ["\n\n---\n参考にした Web ページ:"];
+            const links: string[] = [];
             for (const [url, title] of citations.entries()) {
-              lines.push(title === url ? `- ${url}` : `- ${title} (${url})`);
+              if (links.length >= 3) break;
+              const safeTitle = title.replace(/[\[\]]/g, "");
+              const safeUrl = url.replace(/\)/g, "%29");
+              links.push(`[${safeTitle}](${safeUrl})`);
             }
-            controller.enqueue(encoder.encode(lines.join("\n")));
+            if (links.length > 0) {
+              controller.enqueue(
+                encoder.encode(`\n\n---\n出典: ${links.join(" · ")}`),
+              );
+            }
           }
 
           controller.close();
