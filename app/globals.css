@@ -289,3 +289,85 @@ body {
   color: var(--color-neutral-solid-gray-600);
   background: var(--color-neutral-white);
 }
+
+/* 初回案内エリア（対象範囲の説明と質問例ボタン） */
+.welcome-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 640px;
+  margin: 32px auto;
+  padding: 24px;
+  background: var(--color-neutral-solid-gray-50);
+  border: 1px solid var(--color-neutral-solid-gray-200);
+  border-radius: var(--border-radius-12);
+  text-align: left;
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: var(--font-size-18);
+  font-weight: var(--font-weight-700);
+  color: var(--color-neutral-solid-gray-900);
+  line-height: var(--line-height-150);
+}
+
+.welcome-text {
+  margin: 0;
+  font-size: var(--font-size-14);
+  color: var(--color-neutral-solid-gray-700);
+  line-height: var(--line-height-170);
+}
+
+.example-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.example-label {
+  margin: 0;
+  font-size: var(--font-size-14);
+  font-weight: var(--font-weight-700);
+  color: var(--color-neutral-solid-gray-700);
+}
+
+.example-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.example-button {
+  padding: 10px 16px;
+  font-family: inherit;
+  font-size: var(--font-size-14);
+  font-weight: var(--font-weight-500, 500);
+  line-height: var(--line-height-150);
+  color: var(--color-primitive-blue-1000);
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-primitive-blue-300);
+  border-radius: var(--border-radius-8);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.example-button:hover:not(:disabled) {
+  background: var(--color-primitive-blue-50);
+  border-color: var(--color-primitive-blue-600);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.example-button:active:not(:disabled) {
+  background: var(--color-primitive-blue-100);
+}
+
+.example-button:disabled {
+  background: var(--color-neutral-solid-gray-100);
+  color: var(--color-neutral-solid-gray-500);
+  border-color: var(--color-neutral-solid-gray-300);
+  cursor: not-allowed;
+}
