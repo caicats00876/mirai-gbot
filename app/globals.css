@@ -71,6 +71,41 @@ body {
   color: var(--color-neutral-solid-gray-600);
 }
 
+/* 新しい相談（会話リセット）ボタン */
+.reset-button {
+  min-height: 40px;
+  padding: 8px 16px;
+  font-family: inherit;
+  font-size: var(--font-size-14);
+  font-weight: var(--font-weight-500, 500);
+  line-height: var(--line-height-150);
+  color: var(--color-neutral-solid-gray-900);
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-solid-gray-600);
+  border-radius: var(--border-radius-8);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.reset-button:hover:not(:disabled) {
+  background: var(--color-neutral-solid-gray-100);
+  border-color: var(--color-neutral-solid-gray-900);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.reset-button:active:not(:disabled) {
+  background: var(--color-neutral-solid-gray-200);
+}
+
+.reset-button:disabled {
+  background: var(--color-neutral-solid-gray-50);
+  color: var(--color-neutral-solid-gray-400);
+  border-color: var(--color-neutral-solid-gray-200);
+  cursor: not-allowed;
+}
+
 .messages {
   flex: 1;
   overflow-y: auto;
