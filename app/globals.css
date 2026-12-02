@@ -279,3 +279,13 @@ body {
   color: var(--color-neutral-solid-gray-600);
   cursor: not-allowed;
 }
+
+/* 個人情報入力に関する注意書き（DADS トークン準拠） */
+.privacy-notice {
+  margin: 0;
+  padding: 0 24px 12px;
+  font-size: var(--font-size-12, 12px);
+  line-height: var(--line-height-150);
+  color: var(--color-neutral-solid-gray-600);
+  background: var(--color-neutral-white);
+}

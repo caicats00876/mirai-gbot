@@ -9,15 +9,24 @@ import {
   parseAllowedDomains,
   parseSafeHttpsUrl,
 } from "@/lib/official-domain";
+import {
+  checkRateLimit,
+  createErrorResponse,
+  parseMessages,
+  readJsonBodyWithLimit,
+  validateContentType,
+  validateOrigin,
+} from "./guard";
 
-// クライアントから受け取るメッセージの型
-type ChatMessage = {
-  role: "user" | "assistant";
-  content: string;
-};
+// サーバーレス関数のランタイムおよび最大実行時間（秒）を明示
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 // 既定モデルは config/model.json で一元管理（環境変数 GEMINI_MODEL で差し替え可能）
 const DEFAULT_MODEL = modelConfig.defaultModel;
+
+// 1 回の応答あたりの最大出力トークン数（コスト・長大応答対策）
+const MAX_OUTPUT_TOKENS = 4000;
 
 // 出典リンクの最大表示件数と、リダイレクト解決を試行する候補上限
 const MAX_CITATIONS = 3;
@@ -443,48 +452,47 @@ async function formatCitationLinks(
  * 既定で Google 検索ツールを有効化し、取得した出典 URL を末尾へ付与する。
  */
 export async function POST(req: Request) {
+  // 1. クロスサイト拒否（403）
+  const originCheck = validateOrigin(req);
+  if (!originCheck.ok) return originCheck.response;
+
+  // 2. Content-Type 検証（415）
+  const contentTypeCheck = validateContentType(req);
+  if (!contentTypeCheck.ok) return contentTypeCheck.response;
+
+  // 3. IP 単位レートリミット（429）
+  const rateLimitCheck = checkRateLimit(req);
+  if (!rateLimitCheck.ok) return rateLimitCheck.response;
+
+  // 4. リクエストボディサイズ検証 & JSON パース（413 / 400）
+  const bodyResult = await readJsonBodyWithLimit(req);
+  if (!bodyResult.ok) return bodyResult.response;
+
+  // 5. メッセージ配列の厳格な型検証・文字数/件数上限適用（400）
+  const messagesResult = parseMessages(bodyResult.data);
+  if (!messagesResult.ok) return messagesResult.response;
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return new Response("GEMINI_API_KEY が設定されていません。", {
-      status: 500,
-    });
-  }
-
-  let body: { messages?: ChatMessage[] };
-  try {
-    body = await req.json();
-  } catch {
-    return new Response("リクエストの JSON が不正です。", { status: 400 });
-  }
-
-  const messages = Array.isArray(body.messages) ? body.messages : [];
-  if (messages.length === 0) {
-    return new Response("メッセージが空です。", { status: 400 });
+    console.error("[chat] GEMINI_API_KEY is not configured.");
+    return createErrorResponse(
+      "現在チャット機能を利用できません。しばらくしてから再度お試しください。",
+      500,
+    );
   }
 
   // 会話履歴を Interactions API（Step スキーマ）の入力形式へ変換
-  const steps = messages
-    .filter(
-      (m): m is ChatMessage =>
-        (m.role === "user" || m.role === "assistant") &&
-        typeof m.content === "string" &&
-        m.content.trim().length > 0,
-    )
-    .map((m) =>
-      m.role === "assistant"
-        ? {
-            type: "model_output" as const,
-            content: [{ type: "text" as const, text: m.content }],
-          }
-        : {
-            type: "user_input" as const,
-            content: [{ type: "text" as const, text: m.content }],
-          },
-    );
-
-  if (steps.length === 0) {
-    return new Response("有効なメッセージがありません。", { status: 400 });
-  }
+  const steps = messagesResult.data.map((m) =>
+    m.role === "assistant"
+      ? {
+          type: "model_output" as const,
+          content: [{ type: "text" as const, text: m.content }],
+        }
+      : {
+          type: "user_input" as const,
+          content: [{ type: "text" as const, text: m.content }],
+        },
+  );
 
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
   // GEMINI_WEB_SEARCH=false のときのみ検索を無効化（既定は有効）
@@ -498,19 +506,36 @@ export async function POST(req: Request) {
   );
   const ai = new GoogleGenAI({ apiKey });
 
+  // クライアント切断時に上流の生成ストリームも確実にキャンセルする
+  const abortController = new AbortController();
+  const handleAbort = () => abortController.abort();
+  if (req.signal.aborted) {
+    abortController.abort();
+  } else {
+    req.signal.addEventListener("abort", handleAbort, { once: true });
+  }
+
   try {
-    const geminiStream = await ai.interactions.create({
-      model,
-      input: steps,
-      system_instruction: buildSystemInstruction(
-        webSearchEnabled,
-        officialOnly,
-        allowedDomains,
-      ),
-      tools: webSearchEnabled ? [{ type: "google_search" }] : undefined,
-      stream: true,
-      store: false,
-    });
+    const geminiStream = await ai.interactions.create(
+      {
+        model,
+        input: steps,
+        system_instruction: buildSystemInstruction(
+          webSearchEnabled,
+          officialOnly,
+          allowedDomains,
+        ),
+        tools: webSearchEnabled ? [{ type: "google_search" }] : undefined,
+        generation_config: {
+          max_output_tokens: MAX_OUTPUT_TOKENS,
+        },
+        stream: true,
+        store: false,
+      },
+      {
+        signal: abortController.signal,
+      },
+    );
 
     const encoder = new TextEncoder();
 
@@ -521,6 +546,7 @@ export async function POST(req: Request) {
 
         try {
           for await (const event of geminiStream) {
+            if (abortController.signal.aborted) break;
             if (event.event_type !== "step.delta" || !event.delta) continue;
 
             // テキストの差分チャンクを順次クライアントへ送信する
@@ -546,40 +572,65 @@ export async function POST(req: Request) {
           }
 
           // 出典が取得できた場合は厳格な公式ドメイン検証・タイトル解決のうえ最大 3 件を箇条書きで追記する
-          if (citations.size > 0) {
+          if (!abortController.signal.aborted && citations.size > 0) {
             const links = await formatCitationLinks(
               citations,
               officialOnly,
               allowedDomains,
             );
-            if (links.length > 0) {
+            if (!abortController.signal.aborted && links.length > 0) {
               controller.enqueue(
                 encoder.encode(`\n\n---\n出典:\n${links.join("\n")}`),
               );
             }
           }
 
-          controller.close();
+          if (!abortController.signal.aborted) {
+            controller.close();
+          }
         } catch (err) {
-          const message =
-            err instanceof Error
-              ? err.message
-              : "回答の生成中にエラーが発生しました。";
-          controller.enqueue(encoder.encode(`\n[エラー: ${message}]`));
+          if (abortController.signal.aborted) {
+            return;
+          }
+          console.error("[chat] Stream generation error:", err);
+          controller.enqueue(
+            encoder.encode(
+              "\n[エラー: 回答の生成中にエラーが発生しました。時間をおいて再度お試しください。]",
+            ),
+          );
           controller.close();
+        } finally {
+          req.signal.removeEventListener("abort", handleAbort);
         }
+      },
+      cancel() {
+        abortController.abort();
+        req.signal.removeEventListener("abort", handleAbort);
       },
     });
 
     return new Response(readable, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
+        "Cache-Control": "no-store, no-transform",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Gemini API の呼び出しに失敗しました。";
-    return new Response(message, { status: 502 });
+    req.signal.removeEventListener("abort", handleAbort);
+    if (abortController.signal.aborted) {
+      return new Response(null, {
+        status: 499,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+    console.error("[chat] Gemini API call failed:", err);
+    return createErrorResponse(
+      "回答の生成に失敗しました。時間をおいて再度お試しください。",
+      502,
+    );
   }
 }

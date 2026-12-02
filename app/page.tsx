@@ -9,6 +9,10 @@ type Message = {
   isError?: boolean;
 };
 
+// サーバー側の上限設定に合わせた入力文字数・送信履歴件数の上限
+const MAX_INPUT_CHARS = 2000;
+const MAX_HISTORY_MESSAGES = 20;
+
 /**
  * デジタル庁デザインシステム（DADS）準拠のチャット画面
  * ストリーミング表示・Markdown 描画・快適入力 UX・アクセシビリティ対応
@@ -69,9 +73,10 @@ export default function Home() {
       ...messages,
       { role: "user", content: text },
     ];
-    // エラー応答は次回 API へ送る会話履歴から除外する
+    // エラー応答は除外し、直近 20 件のみ API へ送信する
     const apiMessages = nextHistory
       .filter((m) => !m.isError)
+      .slice(-MAX_HISTORY_MESSAGES)
       .map(({ role, content }) => ({ role, content }));
 
     setMessages([...nextHistory, { role: "assistant", content: "" }]);
@@ -88,7 +93,26 @@ export default function Home() {
       });
 
       if (!res.ok || !res.body) {
-        throw new Error(await res.text());
+        const serverMessage = (await res.text().catch(() => "")).trim();
+        if (serverMessage) {
+          throw new Error(serverMessage);
+        }
+        if (res.status === 429) {
+          throw new Error(
+            "リクエストが集中しています。しばらく待ってから再度お試しください。",
+          );
+        }
+        if (res.status === 413) {
+          throw new Error(
+            "送信内容が大きすぎます。文字数を減らして再度お試しください。",
+          );
+        }
+        if (res.status === 400) {
+          throw new Error("入力内容を確認のうえ、再度お試しください。");
+        }
+        throw new Error(
+          "エラーが発生しました。時間をおいて再度お試しください。",
+        );
       }
 
       const reader = res.body.getReader();
@@ -183,6 +207,7 @@ export default function Home() {
           ref={textareaRef}
           className="input"
           rows={1}
+          maxLength={MAX_INPUT_CHARS}
           autoFocus
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -197,6 +222,9 @@ export default function Home() {
           {loading ? "生成中…" : "送信"}
         </button>
       </form>
+      <p className="privacy-notice">
+        ※ 氏名・住所・電話番号・マイナンバーなどの個人情報は入力しないでください。
+      </p>
     </div>
   );
 }
