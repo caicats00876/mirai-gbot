@@ -36,11 +36,13 @@ jobs:
       ISSUE_TITLE: ${{ github.event.issue.title }}
       BRANCH: gemini/issue-${{ github.event.issue.number }}
       BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      GEMINI_CLI_TRUST_WORKSPACE: 'true'
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       # PR を作るトークン。FACTORY_GH_TOKEN (PAT / GitHub App) があればそれを使う。
       # GITHUB_TOKEN で作った PR は他のワークフロー(CI)を起動せず、
       # 同じ github-actions[bot] では自分の PR を承認できないため。
       GH_TOKEN: ${{ secrets.FACTORY_GH_TOKEN || github.token }}
+      GEMINI_CLI_TRUST_WORKSPACE: 'true'
     steps:
       - name: ラベル準備 & 着手コメント
         run: |
@@ -172,6 +174,7 @@ jobs:
       ISSUE_NUMBER: ${{ github.event.issue.number }}
       BRANCH: gemini/issue-${{ github.event.issue.number }}
       BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      GEMINI_CLI_TRUST_WORKSPACE: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
