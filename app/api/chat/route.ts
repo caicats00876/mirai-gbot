@@ -172,6 +172,89 @@ function decodeHtmlTitle(raw: string): string {
 }
 
 /**
+ * HTTP Content-Type ヘッダーまたは HTML 先頭の <meta> タグから文字コード名を抽出する。
+ */
+function detectHtmlCharset(
+  contentType: string,
+  bytes: Uint8Array,
+): string | null {
+  const headerMatch = contentType.match(/charset\s*=\s*["']?([a-zA-Z0-9._-]+)/i);
+  if (headerMatch?.[1]) {
+    return headerMatch[1].trim().toLowerCase();
+  }
+
+  // ASCII 互換部分（先頭 4KB）から <meta charset=...> 等を検出する
+  const headAscii = new TextDecoder("latin1").decode(bytes.subarray(0, 4096));
+  const metaCharset = headAscii.match(
+    /<meta[^>]+charset\s*=\s*["']?\s*([a-zA-Z0-9._-]+)/i,
+  );
+  if (metaCharset?.[1]) {
+    return metaCharset[1].trim().toLowerCase();
+  }
+
+  return null;
+}
+
+/**
+ * 検出した文字コード名を TextDecoder が扱える標準名へ正規化する。
+ */
+function normalizeCharset(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (
+    lower === "sjis" ||
+    lower === "x-sjis" ||
+    lower === "shift-jis" ||
+    lower === "shift_jis" ||
+    lower === "ms932" ||
+    lower === "cp932" ||
+    lower === "windows-31j"
+  ) {
+    return "shift_jis";
+  }
+  if (lower === "euc-jp" || lower === "euc_jp" || lower === "x-euc-jp") {
+    return "euc-jp";
+  }
+  return lower;
+}
+
+/**
+ * HTML バイト列を文字コード自動判定付きで文字列へデコードする。
+ * UTF-8 で文字化け（\uFFFD）が発生する場合は日本の官公庁サイトで多い Shift_JIS / EUC-JP も試す。
+ */
+function decodeHtmlBytes(bytes: Uint8Array, contentType: string): string {
+  const detected = detectHtmlCharset(contentType, bytes);
+  if (detected) {
+    try {
+      return new TextDecoder(normalizeCharset(detected), {
+        fatal: false,
+      }).decode(bytes);
+    } catch {
+      // 未対応の文字コード名の場合は下のフォールバックへ進む
+    }
+  }
+
+  const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  if (!utf8.includes("\uFFFD")) {
+    return utf8;
+  }
+
+  for (const fallbackEncoding of ["shift_jis", "euc-jp"] as const) {
+    try {
+      const candidate = new TextDecoder(fallbackEncoding, {
+        fatal: false,
+      }).decode(bytes);
+      if (!candidate.includes("\uFFFD")) {
+        return candidate;
+      }
+    } catch {
+      // 無視して次の候補へ
+    }
+  }
+
+  return utf8;
+}
+
+/**
  * 外部 URL からリダイレクト後の最終 URL とページ <title> を取得し、厳格に検証する（タイムアウト 1.5 秒）。
  * 公式ドメイン限定モード時は、リダイレクト解決後の最終 URL が許可された公式ドメイン（https）
  * でない場合、またはリダイレクト先を検証できない場合（例: vertexaisearch リダイレクトのタイムアウト等）は
@@ -248,14 +331,15 @@ async function resolveCitationEntry(
       offset += chunk.byteLength;
     }
 
-    const html = new TextDecoder("utf-8", { fatal: false }).decode(combined);
+    const html = decodeHtmlBytes(combined, contentType);
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     if (!titleMatch) {
       return { title: fallbackTitle, url: resolvedUrl };
     }
 
     const cleaned = decodeHtmlTitle(titleMatch[1]).replace(/[\[\]]/g, "");
-    if (!cleaned || cleaned.length < 2) {
+    // 万一文字化け（U+FFFD）が残った場合は安全な機関名フォールバックを使用する
+    if (!cleaned || cleaned.length < 2 || cleaned.includes("\uFFFD")) {
       return { title: fallbackTitle, url: resolvedUrl };
     }
 
