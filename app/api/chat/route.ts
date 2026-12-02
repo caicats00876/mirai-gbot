@@ -1,5 +1,14 @@
 import { GoogleGenAI } from "@google/genai";
 import modelConfig from "@/config/model.json";
+import {
+  isAllowedOfficialUrl,
+  isBlockedCitationLabel,
+  isBlockedHost,
+  isOfficialCitationLabel,
+  isOfficialSearchOnly,
+  parseAllowedDomains,
+  parseSafeHttpsUrl,
+} from "@/lib/official-domain";
 
 // クライアントから受け取るメッセージの型
 type ChatMessage = {
@@ -9,6 +18,10 @@ type ChatMessage = {
 
 // 既定モデルは config/model.json で一元管理（環境変数 GEMINI_MODEL で差し替え可能）
 const DEFAULT_MODEL = modelConfig.defaultModel;
+
+// 出典リンクの最大表示件数と、リダイレクト解決を試行する候補上限
+const MAX_CITATIONS = 3;
+const MAX_CITATION_CANDIDATES = 8;
 
 /**
  * 日本時間（JST）の現在日付文字列（例: 2026年12月1日）を返す。
@@ -23,9 +36,13 @@ function formatTodayJst(): string {
 }
 
 /**
- * Web 検索の有無に応じたシステムプロンプトを組み立てる。
+ * Web 検索および公式ドメイン限定設定に応じたシステムプロンプトを組み立てる。
  */
-function buildSystemInstruction(webSearchEnabled: boolean): string {
+function buildSystemInstruction(
+  webSearchEnabled: boolean,
+  officialOnly: boolean,
+  allowedDomains: readonly string[],
+): string {
   const today = formatTodayJst();
   const base = [
     `今日は ${today}（日本時間）です。`,
@@ -53,11 +70,26 @@ function buildSystemInstruction(webSearchEnabled: boolean): string {
   ];
 
   if (webSearchEnabled) {
-    base.push(
-      "Web 検索を行う際は、可能な限り日本の政府機関・自治体の公式サイト（go.jp / lg.jp）を優先して検索・参照してください。",
-      "最新の制度改正や手続き、金額・期限などは Web 検索結果をもとに正確に回答し、確認できた根拠・公式情報に沿って案内してください。",
-      "検索しても確認できない事項や不確実な点がある場合は、断定せず推測や確認が必要な旨を明示してください。",
-    );
+    if (officialOnly) {
+      const siteQueryHint = allowedDomains
+        .map((domain) => `site:${domain}`)
+        .join(" OR ");
+      const domainListText = allowedDomains.join(" / ");
+      base.push(
+        "【Web 検索・出典の厳格ルール（官公庁・自治体公式ドメイン限定）】",
+        `- Web 検索の対象は、日本の政府機関・自治体の公式ドメイン（${domainListText}）のみに限定してください。`,
+        `- 検索クエリには必ず「${siteQueryHint}」を含めるなどして、許可された公式ドメイン配下のページのみを検索・参照してください。`,
+        "- 民間企業のサイト、個人ブログ、まとめサイト、ニュースサイト、SNS、Q&A サイトなどの非公式情報は、回答の根拠や出典として絶対に使用しないでください。",
+        "- 最新の制度改正や手続き、金額・期限などは、公式ドメインから確認できた一次情報のみをもとに正確に回答してください。",
+        "- 公式ドメインを検索しても確認できない事項や不確実な点がある場合は、民間サイトで補完したり断定したりせず、公式情報で確認できない旨と担当窓口・公式サイトでの確認方法を案内してください。",
+      );
+    } else {
+      base.push(
+        "Web 検索を行う際は、可能な限り日本の政府機関・自治体の公式サイト（go.jp / lg.jp）を優先して検索・参照してください。",
+        "最新の制度改正や手続き、金額・期限などは Web 検索結果をもとに正確に回答し、確認できた根拠・公式情報に沿って案内してください。",
+        "検索しても確認できない事項や不確実な点がある場合は、断定せず推測や確認が必要な旨を明示してください。",
+      );
+    }
   } else {
     base.push(
       "最新の制度改正により内容が変わっている可能性がある場合は、必ず公式窓口や公式サイトでの最新確認を促してください。",
@@ -90,57 +122,29 @@ const OFFICIAL_AGENCY_NAMES: Record<string, string> = {
   "caa.go.jp": "消費者庁",
   "fsa.go.jp": "金融庁",
   "nenkin.go.jp": "日本年金機構",
-  "nta.go.jp/taxes": "国税庁",
   "tokyo.lg.jp": "東京都",
 };
-
-// 出典欄から除外する非公式・個人ブログ・動画ドメイン
-const BLOCKED_CITATION_DOMAINS = [
-  "youtube.com",
-  "youtu.be",
-  "hatenablog.jp",
-  "hatenablog.com",
-  "ameblo.jp",
-  "note.com",
-  "qiita.com",
-  "zenn.dev",
-  "wikipedia.org",
-];
-
-/**
- * 出典ラベル（ドメイン名やサイトタイトル）が政府・自治体公式ドメインか判定する。
- */
-function isOfficialCitationLabel(label: string): boolean {
-  const lower = label.toLowerCase();
-  return /(?:^|[\s./(])(?:[a-z0-9-]+\.)*(?:go\.jp|lg\.jp)(?:$|[\s/)\]])/.test(
-    lower,
-  );
-}
-
-/**
- * 出典ラベルが除外対象（個人ブログ・動画サイト・Punycode ドメイン）か判定する。
- */
-function isBlockedCitationLabel(label: string): boolean {
-  const lower = label.toLowerCase();
-  if (lower.includes("xn--")) return true;
-  return BLOCKED_CITATION_DOMAINS.some((domain) => lower.includes(domain));
-}
 
 /**
  * ドメイン名からわかりやすい日本語のフォールバック表示名を生成する。
  */
-function formatFallbackLabel(domainLabel: string): string {
-  const lower = domainLabel.toLowerCase();
+function formatFallbackLabel(
+  domainLabel: string,
+  resolvedHostname?: string,
+): string {
+  const displayHost = (resolvedHostname || domainLabel).replace(/\.$/, "");
+  const lower = displayHost.toLowerCase();
+
   for (const [domain, jpName] of Object.entries(OFFICIAL_AGENCY_NAMES)) {
     if (lower === domain || lower.endsWith(`.${domain}`)) {
-      return `${jpName} (${domainLabel})`;
+      return `${jpName} (${displayHost})`;
     }
   }
-  if (lower.endsWith(".lg.jp")) {
-    return `自治体公式 (${domainLabel})`;
+  if (lower === "lg.jp" || lower.endsWith(".lg.jp")) {
+    return `自治体公式 (${displayHost})`;
   }
-  if (lower.endsWith(".go.jp")) {
-    return `公的機関公式 (${domainLabel})`;
+  if (lower === "go.jp" || lower.endsWith(".go.jp")) {
+    return `公的機関公式 (${displayHost})`;
   }
   return domainLabel;
 }
@@ -167,39 +171,59 @@ function decodeHtmlTitle(raw: string): string {
 }
 
 /**
- * 外部 URL から実際のページ <title> とリダイレクト後の最終 URL を取得する（タイムアウト 1.5 秒）。
- * 取得できない場合（PDF・タイムアウト・エラー等）はフォールバックラベルを返す。
+ * 外部 URL からリダイレクト後の最終 URL とページ <title> を取得し、厳格に検証する（タイムアウト 1.5 秒）。
+ * 公式ドメイン限定モード時は、リダイレクト解決後の最終 URL が許可された公式ドメイン（https）
+ * でない場合、またはリダイレクト先を検証できない場合（例: vertexaisearch リダイレクトのタイムアウト等）は
+ * null を返して出典から完全に除外する。
  */
 async function resolveCitationEntry(
   rawUrl: string,
   fallbackDomain: string,
-): Promise<{ title: string; url: string }> {
-  const fallback = {
-    title: formatFallbackLabel(fallbackDomain),
-    url: rawUrl,
-  };
+  officialOnly: boolean,
+  allowedDomains: readonly string[],
+): Promise<{ title: string; url: string } | null> {
+  const parsedRaw = parseSafeHttpsUrl(rawUrl);
+  if (!parsedRaw) return null;
 
   try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:") return fallback;
-
     const res = await fetch(rawUrl, {
       method: "GET",
       redirect: "follow",
       signal: AbortSignal.timeout(1500),
       headers: {
-        "User-Agent": "mirai-gbot/1.0 (+https://github.com/caicats00876/mirai-gbot)",
+        "User-Agent":
+          "mirai-gbot/1.0 (+https://github.com/caicats00876/mirai-gbot)",
         Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
       },
     });
 
-    // リダイレクト解決後の URL が安全な https であればそちらを採用する
-    const resolvedUrl =
-      res.url && res.url.startsWith("https://") ? res.url : rawUrl;
+    // リダイレクト解決後の最終 URL を厳密検証する（HTTP ダウングレードや非公式遷移を拒否）
+    const resolvedUrl = res.url || rawUrl;
+    const parsedResolved = parseSafeHttpsUrl(resolvedUrl);
+    if (!parsedResolved) {
+      void res.body?.cancel().catch(() => {});
+      return null;
+    }
+
+    if (officialOnly) {
+      if (!isAllowedOfficialUrl(resolvedUrl, allowedDomains)) {
+        void res.body?.cancel().catch(() => {});
+        return null;
+      }
+    } else if (isBlockedHost(parsedResolved.hostname)) {
+      void res.body?.cancel().catch(() => {});
+      return null;
+    }
+
+    const fallbackTitle = formatFallbackLabel(
+      fallbackDomain,
+      parsedResolved.hostname,
+    );
 
     const contentType = res.headers.get("content-type") || "";
     if (!res.ok || !contentType.toLowerCase().includes("text/html") || !res.body) {
-      return { title: fallback.title, url: resolvedUrl };
+      void res.body?.cancel().catch(() => {});
+      return { title: fallbackTitle, url: resolvedUrl };
     }
 
     // 先頭 32KB だけ読み込んで <title> を高速抽出する
@@ -226,60 +250,106 @@ async function resolveCitationEntry(
     const html = new TextDecoder("utf-8", { fatal: false }).decode(combined);
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     if (!titleMatch) {
-      return { title: fallback.title, url: resolvedUrl };
+      return { title: fallbackTitle, url: resolvedUrl };
     }
 
     const cleaned = decodeHtmlTitle(titleMatch[1]).replace(/[\[\]]/g, "");
     if (!cleaned || cleaned.length < 2) {
-      return { title: fallback.title, url: resolvedUrl };
+      return { title: fallbackTitle, url: resolvedUrl };
     }
 
     const shortened =
       cleaned.length > 52 ? `${cleaned.slice(0, 50)}…` : cleaned;
     return { title: shortened, url: resolvedUrl };
   } catch {
-    return fallback;
+    // タイムアウト・通信失敗時は、元 URL 自体が検証済み公式 URL（直接 URL）である場合のみ採用する
+    if (officialOnly) {
+      if (isAllowedOfficialUrl(rawUrl, allowedDomains)) {
+        return {
+          title: formatFallbackLabel(fallbackDomain, parsedRaw.hostname),
+          url: rawUrl,
+        };
+      }
+      return null;
+    }
+
+    if (isBlockedHost(parsedRaw.hostname)) {
+      return null;
+    }
+    return {
+      title: formatFallbackLabel(fallbackDomain, parsedRaw.hostname),
+      url: rawUrl,
+    };
   }
 }
 
 /**
- * 収集した出典から公式ドメインを優先・重複タイトル排除して最大 3 件を並列解決し、
- * Markdown リンク一覧へ整形する。
+ * 収集した出典のリダイレクト先を並列解決し、厳格なドメイン検証・重複排除のうえ
+ * 最大 3 件を Markdown リンク一覧へ整形する。
+ * 公式ドメイン限定モード時は、検証を通過した公式ドメイン URL のみを返し、
+ * 0 件の場合でも一般サイトへはフォールバックしない。
  */
 async function formatCitationLinks(
   citations: Map<string, string>,
+  officialOnly: boolean,
+  allowedDomains: readonly string[],
 ): Promise<string[]> {
-  const official: Array<[string, string]> = [];
-  const general: Array<[string, string]> = [];
-  const seenLabels = new Set<string>();
+  const prioritized: Array<[string, string]> = [];
+  const secondary: Array<[string, string]> = [];
 
   for (const [url, rawTitle] of citations.entries()) {
     const cleanTitle = rawTitle.replace(/[\[\]]/g, "").trim();
     if (!cleanTitle || isBlockedCitationLabel(cleanTitle)) continue;
+    if (!parseSafeHttpsUrl(url)) continue;
 
-    // 同一サイト名（例: tokyo.lg.jp）の重複表示を防ぐ
-    const normalizedLabel = cleanTitle.toLowerCase();
-    if (seenLabels.has(normalizedLabel)) continue;
-    seenLabels.add(normalizedLabel);
-
-    if (isOfficialCitationLabel(cleanTitle)) {
-      official.push([url, cleanTitle]);
+    // 元 URL が直接の公式 URL またはラベルが公式ドメイン表記の候補を優先的に解決する
+    if (
+      isAllowedOfficialUrl(url, allowedDomains) ||
+      isOfficialCitationLabel(cleanTitle, allowedDomains)
+    ) {
+      prioritized.push([url, cleanTitle]);
     } else {
-      general.push([url, cleanTitle]);
+      secondary.push([url, cleanTitle]);
     }
   }
 
-  // 公式ドメイン（go.jp / lg.jp）が 1 件以上あれば公式のみを優先表示する
-  const selected = (official.length > 0 ? official : general).slice(0, 3);
-  const resolved = await Promise.all(
-    selected.map(([url, domain]) => resolveCitationEntry(url, domain)),
+  // リダイレクト解決失敗や非公式除外を見込んで多めに並列解決し、検証合格分から上位 3 件を採用する
+  const candidates = [...prioritized, ...secondary].slice(
+    0,
+    MAX_CITATION_CANDIDATES,
+  );
+  const resolvedList = await Promise.all(
+    candidates.map(([url, domain]) =>
+      resolveCitationEntry(url, domain, officialOnly, allowedDomains),
+    ),
   );
 
-  return resolved.map(({ title, url }) => {
-    const safeTitle = title.replace(/[\[\]]/g, "");
-    const safeUrl = url.replace(/\)/g, "%29");
-    return `- [${safeTitle}](${safeUrl})`;
-  });
+  const links: string[] = [];
+  const seenUrls = new Set<string>();
+  const seenTitles = new Set<string>();
+
+  for (const entry of resolvedList) {
+    if (!entry) continue;
+
+    const normalizedUrl = entry.url.trim();
+    const safeTitle = entry.title.replace(/[\[\]]/g, "").trim();
+    if (!safeTitle) continue;
+
+    const normalizedTitle = safeTitle.toLowerCase();
+    if (seenUrls.has(normalizedUrl) || seenTitles.has(normalizedTitle)) {
+      continue;
+    }
+
+    seenUrls.add(normalizedUrl);
+    seenTitles.add(normalizedTitle);
+
+    const safeUrl = normalizedUrl.replace(/\)/g, "%29");
+    links.push(`- [${safeTitle}](${safeUrl})`);
+
+    if (links.length >= MAX_CITATIONS) break;
+  }
+
+  return links;
 }
 
 /**
@@ -335,13 +405,23 @@ export async function POST(req: Request) {
   // GEMINI_WEB_SEARCH=false のときのみ検索を無効化（既定は有効）
   const webSearchEnabled =
     process.env.GEMINI_WEB_SEARCH?.trim().toLowerCase() !== "false";
+  // SEARCH_OFFICIAL_ONLY=false のときのみ公式ドメイン限定を解除（既定は有効）
+  const officialOnly = isOfficialSearchOnly(process.env.SEARCH_OFFICIAL_ONLY);
+  // 許可する公式ドメイン一覧（既定は go.jp, lg.jp）
+  const allowedDomains = parseAllowedDomains(
+    process.env.SEARCH_ALLOWED_DOMAINS,
+  );
   const ai = new GoogleGenAI({ apiKey });
 
   try {
     const geminiStream = await ai.interactions.create({
       model,
       input: steps,
-      system_instruction: buildSystemInstruction(webSearchEnabled),
+      system_instruction: buildSystemInstruction(
+        webSearchEnabled,
+        officialOnly,
+        allowedDomains,
+      ),
       tools: webSearchEnabled ? [{ type: "google_search" }] : undefined,
       stream: true,
       store: false,
@@ -380,9 +460,13 @@ export async function POST(req: Request) {
             }
           }
 
-          // 出典が取得できた場合は公式ドメイン優先・タイトル解決のうえ最大 3 件を箇条書きで追記する
+          // 出典が取得できた場合は厳格な公式ドメイン検証・タイトル解決のうえ最大 3 件を箇条書きで追記する
           if (citations.size > 0) {
-            const links = await formatCitationLinks(citations);
+            const links = await formatCitationLinks(
+              citations,
+              officialOnly,
+              allowedDomains,
+            );
             if (links.length > 0) {
               controller.enqueue(
                 encoder.encode(`\n\n---\n出典:\n${links.join("\n")}`),
