@@ -121,7 +121,9 @@ export default function Home() {
 
       <div className="messages">
         {messages.length === 0 && (
-          <p className="empty">何でも聞いてください。</p>
+          <p className="empty">
+            日本の行政手続きや公的制度について聞いてください。
+          </p>
         )}
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
